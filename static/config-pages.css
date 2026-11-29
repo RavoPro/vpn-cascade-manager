@@ -1,0 +1,31 @@
+/* VPN Cascade Manager — shared configuration pages */
+
+* { box-sizing: border-box; }
+
+body {
+    background: #0b1120;
+    color: #e2e8f0;
+    font: 15px Arial, sans-serif;
+    margin: 0;
+    padding: 30px;
+}
+
+main { max-width: 760px; margin: auto; }
+
+.card {
+    background: #172033;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 26px;
+    margin-top: 20px;
+}
+
+a { color: #94a3b8; text-decoration: none; }
+
+.muted { color: #94a3b8; }
+
+.green { color: #4ade80; }
+
+.red { color: #f87171; }
+
+.yellow { color: #fbbf24; }

@@ -1,0 +1,1350 @@
+<style>
+#vpn-loader[hidden] {
+    display: none !important;
+}
+#vpn-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(5, 9, 18, .85);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+#vpn-loader-box {
+    width: 420px;
+    max-width: 100%;
+    box-sizing: border-box;
+    background: #171f30;
+    border: 1px solid #344258;
+    border-radius: 16px;
+    padding: 36px 24px;
+    text-align: center;
+    color: #e8eef8;
+    box-shadow: 0 20px 70px #0008;
+}
+#vpn-loader-spinner {
+    width: 52px;
+    height: 52px;
+    border: 5px solid #303e52;
+    border-top-color: #35d875;
+    border-radius: 50%;
+    margin: 0 auto 24px;
+    animation: vpn-spin .8s linear infinite;
+}
+@keyframes vpn-spin {
+    to { transform: rotate(360deg); }
+}
+#vpn-loader-title {
+    font-size: 22px;
+    font-weight: bold;
+    margin-bottom: 14px;
+}
+#vpn-loader-message {
+    color: #a4b7ce;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+#vpn-loader-note {
+    margin-top: 20px;
+    font-size: 13px;
+    color: #8297b2;
+}
+#vpn-loader-close {
+    margin: 22px auto 0;
+    padding: 10px 28px;
+    border: 1px solid #344258;
+    border-radius: 7px;
+    background: #263449;
+    color: white;
+    cursor: pointer;
+}
+
+#config-form .config-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    width: 100%;
+}
+
+#config-form .config-actions button {
+    width: min(100%, 260px);
+    margin: 0;
+    box-sizing: border-box;
+}
+
+button[data-vpn-dirty-save]:disabled {
+    opacity: .4 !important;
+    cursor: not-allowed !important;
+}
+
+
+#vpn-routing-order {
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+}
+#vpn-sort-list {
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+}
+.vpn-sort-row {
+    display:grid;
+    grid-template-columns:34px 28px minmax(0,1fr) auto;
+    align-items:center;
+    gap:10px;
+    padding:8px 12px;
+    background:#101624;
+    border:1px solid #344258;
+    border-radius:8px;
+}
+#vpn-routing-order .vpn-grip {
+    background:transparent;
+    border:0;
+    color:#94a3b8;
+    font-size:26px;
+    padding:4px;
+    min-width:0;
+    cursor:grab;
+    touch-action:none;
+}
+#vpn-routing-order .vpn-grip:active {
+    cursor:grabbing;
+}
+.vpn-sort-number {
+    color:#94a3b8;
+    text-align:center;
+}
+#vpn-routing-order .vpn-route-choice {
+    text-align:left;
+    min-width:0;
+    width:100%;
+    overflow-wrap:anywhere;
+}
+.vpn-sort-status {
+    font-size:12px;
+    white-space:nowrap;
+}
+.routing-caption {
+    font-size:13px;
+    margin:6px 0;
+}
+.vpn-sort-row.dragging {
+    opacity:.45;
+}
+.vpn-sort-row.drop-before {
+    border-top:2px solid #35d875;
+}
+.vpn-sort-row.drop-after {
+    border-bottom:2px solid #35d875;
+}
+@media(max-width:550px) {
+    .vpn-sort-row {
+        grid-template-columns:28px 20px minmax(0,1fr);
+    }
+    .vpn-sort-status {
+        grid-column:3;
+    }
+}
+
+.vpn-mode-buttons {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:10px;
+    width:100%;
+}
+
+#vpn-routing-order .vpn-mode-buttons button {
+    width:100%;
+    min-width:0;
+}
+
+#vpn-routing-order .vpn-mode-off.selected {
+    color:#f87171;
+    border-color:#ef4444;
+    background:rgba(127,29,29,.16);
+}
+
+.vpn-route-display {
+    min-width:0;
+    padding:16px;
+    font-weight:bold;
+    overflow-wrap:anywhere;
+}
+
+.vpn-route-display small {
+    display:block;
+    margin-top:5px;
+    font-size:11px;
+    font-weight:normal;
+    color:#94a3b8;
+}
+
+.vpn-manual-row {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:10px;
+    padding:7px;
+    border:1px solid #334155;
+    border-radius:8px;
+    background:#101624;
+}
+
+.vpn-off-message {
+    padding:24px 12px;
+    text-align:center;
+    color:#f87171;
+}
+
+.vpn-off-message small {
+    display:block;
+    margin-top:10px;
+    color:#94a3b8;
+}
+
+
+/* AUTO: active route and compact server row */
+
+#vpn-routing-order .vpn-sort-row {
+    min-height:58px;
+    transition:border-color .2s, background .2s;
+}
+
+#vpn-routing-order .vpn-sort-row.vpn-auto-active {
+    border-color:#22c55e;
+    background:rgba(34,197,94,.035);
+}
+
+#vpn-routing-order .vpn-auto-active .vpn-route-display {
+    color:#22c55e;
+}
+
+#vpn-routing-order .vpn-route-display {
+    font-size:17px;
+    font-weight:700;
+    padding:12px 8px;
+}
+
+.vpn-auto-details {
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:18px;
+    flex-wrap:wrap;
+    padding-right:8px;
+}
+
+.vpn-auto-ip {
+    color:#94a3b8;
+    font-size:13px;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+}
+
+@media(max-width:600px) {
+    .vpn-auto-details {
+        flex-direction:column;
+        align-items:flex-end;
+        gap:5px;
+    }
+
+    #vpn-routing-order .vpn-route-display {
+        font-size:14px;
+    }
+}
+
+
+/* Unified AUTO and MANUAL routing cards */
+
+#vpn-routing-order .vpn-sort-row {
+    box-sizing:border-box;
+}
+
+#vpn-routing-order button.vpn-manual-row {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:10px;
+    width:100%;
+    min-height:58px;
+    margin:0;
+    padding:8px 12px;
+    border:1px solid #344258;
+    border-radius:8px;
+    background:#101624;
+    color:#e2e8f0;
+    text-align:left;
+    font-weight:normal;
+    cursor:pointer;
+}
+
+#vpn-routing-order button.vpn-manual-row:hover {
+    border-color:#64748b;
+    background:#182132;
+}
+
+#vpn-routing-order button.vpn-manual-row.vpn-auto-active {
+    border-color:#22c55e;
+    background:rgba(34,197,94,.035);
+}
+
+#vpn-routing-order button.vpn-manual-row:focus-visible {
+    outline:2px solid #94a3b8;
+    outline-offset:2px;
+}
+
+
+</style>
+
+<div id="vpn-loader" hidden
+     role="dialog" aria-modal="true"
+     aria-labelledby="vpn-loader-title">
+    <div id="vpn-loader-box" tabindex="-1">
+        <div id="vpn-loader-spinner"></div>
+        <div id="vpn-loader-title">
+            Пожалуйста, подождите
+        </div>
+        <div id="vpn-loader-message"></div>
+        <div id="vpn-loader-note">
+            Окно закроется автоматически
+        </div>
+        <button id="vpn-loader-close" hidden>ОК</button>
+    </div>
+</div>
+
+<script>
+(() => {
+    const modal = document.getElementById("vpn-loader");
+    const box = document.getElementById("vpn-loader-box");
+    const spinner = document.getElementById("vpn-loader-spinner");
+    const title = document.getElementById("vpn-loader-title");
+    const message = document.getElementById("vpn-loader-message");
+    const note = document.getElementById("vpn-loader-note");
+    const close = document.getElementById("vpn-loader-close");
+
+    let busy = false;
+
+    const sleep = ms =>
+        new Promise(resolve => setTimeout(resolve, ms));
+
+    function show(text) {
+        busy = true;
+        spinner.hidden = false;
+        title.textContent = "Пожалуйста, подождите";
+        title.style.color = "";
+        message.textContent = text;
+        note.hidden = false;
+        close.hidden = true;
+        modal.hidden = false;
+        box.focus();
+    }
+
+    function hide() {
+        busy = false;
+        modal.hidden = true;
+    }
+
+    function fail(text, reload = false) {
+        busy = true;
+        modal.hidden = false;
+        spinner.hidden = true;
+        title.textContent = "Внимание";
+        title.style.color = "#ffb52e";
+        message.textContent = text;
+        note.hidden = true;
+        close.hidden = false;
+
+        close.onclick = () => {
+            hide();
+            if (reload) location.reload();
+        };
+
+        close.focus();
+    }
+
+    async function json(url, options = {}) {
+        const controller = new AbortController();
+        const timer = setTimeout(
+            () => controller.abort(), 15000
+        );
+
+        try {
+            const response = await fetch(url, {
+                ...options,
+                cache: "no-store",
+                signal: controller.signal
+            });
+
+            if (!response.headers.get("content-type")
+                ?.includes("application/json")) {
+                throw new Error(
+                    "Ошибка HTTP " + response.status
+                );
+            }
+
+            return await response.json();
+
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function waitJob(action, identity) {
+        const deadline = Date.now() + 300000;
+
+        while (Date.now() < deadline) {
+            await sleep(1000);
+
+            let job;
+
+            try {
+                job = await json("/api/import");
+            } catch {
+                continue;
+            }
+
+            if (["RUNNING", "UNAVAILABLE", "IDLE"]
+                .includes(job.status)) {
+                continue;
+            }
+
+            if (action === "add") {
+                if (job.server !== identity) continue;
+            } else if (action) {
+                if (job.action !== action ||
+                    job.server_id !== identity) continue;
+            }
+
+            if (["SUCCESS", "ERROR", "WARNING"]
+                .includes(job.status)) {
+                return job;
+            }
+        }
+
+        throw new Error(
+            "Операция ещё не подтверждена. Проверьте её статус."
+        );
+    }
+
+    async function waitReady() {
+        for (let i = 0; i < 30; i++) {
+            try {
+                const s = await json("/api/status");
+                if (!s.stale) return;
+            } catch {}
+            await sleep(1000);
+        }
+
+        throw new Error(
+            "Операция завершена, но данные Failover пока недоступны."
+        );
+    }
+
+    async function waitRoute(choice, acceptedAt) {
+        const deadline = Date.now() + 240000;
+
+        while (Date.now() < deadline) {
+            await sleep(800);
+
+            let s;
+
+            try {
+                s = await json("/api/status");
+            } catch {
+                continue;
+            }
+
+            if (s.stale || s.routing_error) continue;
+
+            if (!s.checked_at ||
+                Date.parse(s.checked_at) <
+                Date.parse(acceptedAt)) continue;
+
+            if (choice === "OFF") {
+                if (s.mode === "OFF" &&
+                    !s.active_server &&
+                    !s.control_error) {
+                    return true;
+                }
+
+            } else if (choice === "MANUAL") {
+                if (s.mode === "MANUAL" &&
+                    !s.control_error &&
+                    (!s.active_server ||
+                     s.active_server === s.requested_server)) {
+                    return true;
+                }
+
+            } else if (choice === "AUTO") {
+                if (s.mode !== "AUTO") continue;
+
+                const servers = s.servers || {};
+                const active = servers[s.active_server];
+
+                if (active && active.auto &&
+                    ["ONLINE", "DEGRADED"].includes(active.status)) {
+                    return true;
+                }
+
+                const available = Object.values(servers)
+                    .some(x => x.auto && x.status === "ONLINE");
+
+                if (!s.active_server && !available) {
+                    return false;
+                }
+
+            } else {
+                if (s.mode !== "MANUAL" ||
+                    s.requested_server !== choice) continue;
+
+                const target = s.servers?.[choice];
+
+                if (s.active_server === choice &&
+                    target?.status === "ONLINE") {
+                    return true;
+                }
+
+                if (!s.active_server &&
+                    target?.status === "OFFLINE") {
+                    return false;
+                }
+            }
+        }
+
+        throw new Error(
+            "Failover пока не подтвердил переключение."
+        );
+    }
+
+
+    document.addEventListener("click", async event => {
+        const link = event.target.closest("a[data-vpn-export]");
+
+        if (!link) return;
+
+        event.preventDefault();
+
+        if (busy) return;
+
+        show("Формирование и загрузка JSON-файла...");
+
+        const controller = new AbortController();
+        const timer = setTimeout(
+            () => controller.abort(), 300000
+        );
+
+        try {
+            const response = await fetch(link.href, {
+                cache: "no-store",
+                signal: controller.signal
+            });
+
+            if (!response.ok) {
+                throw new Error(
+                    "Ошибка HTTP " + response.status
+                );
+            }
+
+            const type = response.headers.get(
+                "content-type"
+            ) || "";
+
+            const disposition = response.headers.get(
+                "content-disposition"
+            ) || "";
+
+            if (!type.includes("application/json") &&
+                !disposition.toLowerCase().includes("attachment")) {
+                throw new Error("Сервер не вернул файл экспорта");
+            }
+
+            const blob = await response.blob();
+
+            let filename = "vpn-history.json";
+
+            const match = disposition.match(
+                /filename="?([^";]+)"?/i
+            );
+
+            if (match) filename = match[1].trim();
+
+            filename = filename.replace(/[\\/:*?"<>|]/g, "_");
+
+            const url = URL.createObjectURL(blob);
+            const download = document.createElement("a");
+
+            download.href = url;
+            download.download = filename;
+
+            document.body.appendChild(download);
+            download.click();
+            download.remove();
+
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+            hide();
+
+        } catch (error) {
+            fail(
+                error.name === "AbortError"
+                    ? "Превышено время ожидания экспорта"
+                    : error.message || "Не удалось выгрузить историю"
+            );
+        } finally {
+            clearTimeout(timer);
+        }
+    });
+
+    document.addEventListener("submit", async event => {
+        const form = event.target;
+        const button = event.submitter;
+
+        if (busy) {
+            event.preventDefault();
+            return;
+        }
+
+        const endpoint = new URL(
+            button?.hasAttribute("formaction")
+                ? button.formAction
+                : form.action,
+            location.href
+        );
+
+        if (endpoint.origin !== location.origin) return;
+
+        const path = endpoint.pathname;
+        const config = form.id === "config-form";
+
+        let action;
+
+        if (config) {
+            action = path.endsWith("/save")
+                ? "config_save" : "validate";
+        } else if (path === "/settings/failover") {
+            action = "settings";
+        } else if (path === "/control") {
+            action = "control";
+        } else if (path === "/add") {
+            action = "add";
+        } else if (path.startsWith("/edit/")) {
+            action = "edit";
+        } else if (path.startsWith("/delete/")) {
+            action = "delete";
+        } else {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (action === "config_save" &&
+            !window.confirm(
+                "Сохранить конфигурацию и перезапустить резервный туннель?"
+            )) return;
+
+        const data = new FormData(form);
+
+        if (button?.name) {
+            data.set(button.name, button.value);
+        }
+
+        const choice = data.get("choice");
+
+        const texts = {
+            control: choice === "OFF"
+                ? "Отключение маршрутизации..."
+                : ["AUTO", "MANUAL"].includes(choice)
+                ? "Изменение режима работы..."
+                : "Переключение VPN-сервера...",
+            add: "Подключение нового сервера...",
+            settings: "Сохранение настроек Failover...",
+            edit: path.endsWith("/auto")
+                ? "Изменение участия в AUTO..."
+                : "Сохранение изменений...",
+            delete: "Удаление конфигурации...",
+            validate: "Проверка конфигурации...",
+            config_save:
+                "Сохранение конфигурации и проверка соединения..."
+        };
+
+        show(texts[action]);
+
+        try {
+            const result = await json(endpoint.href, {
+                method: "POST",
+                body: data,
+                headers: {
+                    "X-VPN-Loader": "1"
+                }
+            });
+
+            if (action === "settings") {
+
+                if (result.status !== "ACCEPTED") {
+                    fail(result.message || "Настройки отклонены");
+                    return;
+                }
+
+                const deadline = Date.now() + 60000;
+
+                while (Date.now() < deadline) {
+                    await sleep(500);
+
+                    try {
+                        const status = await json("/api/status");
+
+                        if (!status.stale &&
+                            status.settings_revision === result.revision) {
+                            location.reload();
+                            return;
+                        }
+                    } catch {}
+                }
+
+                fail(
+                    "Настройки записаны, но Failover пока не подтвердил их применение.",
+                    true
+                );
+                return;
+            }
+
+            if (action === "validate") {
+                const output =
+                    document.getElementById("config-result");
+
+                if (output) {
+                    output.className =
+                        result.status === "SUCCESS"
+                            ? "green" : "red";
+                    output.textContent =
+                        result.message || "Проверка завершена";
+                }
+
+                if (result.status === "SUCCESS") {
+                    hide();
+                } else {
+                    fail(result.message ||
+                        "Конфигурация не прошла проверку");
+                }
+
+                return;
+            }
+
+            if (action === "control") {
+                if (result.status !== "ACCEPTED") {
+                    fail(result.message ||
+                        "Переключение отклонено");
+                    return;
+                }
+
+                const online = await waitRoute(
+                    choice, result.accepted_at
+                );
+
+                if (!online) {
+                    fail(
+                        "Нет доступного выходного сервера. VPN-трафик заблокирован.",
+                        true
+                    );
+                    return;
+                }
+
+                location.replace("/");
+                return;
+            }
+
+            if (result.status !== "RUNNING") {
+                fail(result.message ||
+                    "Операция отклонена");
+                return;
+            }
+
+            const identity = action === "add"
+                ? String(data.get("name")).trim()
+                : path.split("/")[2];
+
+            const job = await waitJob(action, identity);
+
+            await waitReady();
+
+            if (action === "edit" &&
+                path.endsWith("/auto") &&
+                job.status === "SUCCESS") {
+
+                const expected = data.get("auto") === "1";
+                const deadline = Date.now() + 90000;
+                let confirmed = false;
+
+                while (Date.now() < deadline) {
+
+                    try {
+                        const s = await json("/api/status");
+
+                        if (!s.stale && !s.routing_error &&
+                            s.servers?.[identity]?.auto === expected &&
+                            (expected || s.mode !== "AUTO" ||
+                             s.active_server !== identity)) {
+
+                            confirmed = true;
+                            break;
+                        }
+
+                    } catch {}
+
+                    await sleep(500);
+                }
+
+                if (!confirmed) {
+                    fail("Настройка сохранена, но Failover пока не подтвердил её применение.", true);
+                    return;
+                }
+            }
+
+            if (job.status !== "SUCCESS") {
+                fail(job.message ||
+                    "Операция завершилась с ошибкой", true);
+                return;
+            }
+
+            location.reload();
+
+        } catch (error) {
+            fail(
+                error.message ||
+                "Ошибка обращения к серверу. Проверьте статус операции."
+            );
+        }
+    });
+
+    document.addEventListener("keydown", event => {
+        if (busy && close.hidden &&
+            ["Tab", "Escape"].includes(event.key)) {
+            event.preventDefault();
+        }
+    });
+
+
+
+    document.querySelectorAll(
+        "[data-vpn-dirty-save]"
+    ).forEach(save => {
+
+        const form = save.closest("form");
+        if (!form) return;
+
+        const isConfig =
+            save.dataset.vpnDirtySave === "config";
+
+        let snapshot;
+        let initial;
+        let valid;
+
+        if (isConfig) {
+
+            const field = form.elements.config;
+
+            initial = field.defaultValue;
+            snapshot = () => field.value;
+            valid = () =>
+                !field.readOnly &&
+                field.value.trim().length > 0 &&
+                field.validity.valid;
+
+        } else {
+
+            const label = form.elements.label;
+            const priority = form.elements.priority;
+            const auto = form.elements.auto;
+
+            const originalPriority =
+                Array.from(priority.options)
+                    .find(option => option.defaultSelected)
+                    ?.value ?? priority.value;
+
+            initial = JSON.stringify([
+                label.defaultValue.trim(),
+                originalPriority,
+                auto.defaultChecked
+            ]);
+
+            snapshot = () => JSON.stringify([
+                label.value.trim(),
+                priority.value,
+                auto.checked
+            ]);
+
+            valid = () =>
+                label.value.trim().length > 0 &&
+                label.validity.valid &&
+                priority.validity.valid;
+        }
+
+        function updateSave() {
+            save.disabled =
+                snapshot() === initial || !valid();
+        }
+
+        form.addEventListener("input", updateSave);
+        form.addEventListener("change", updateSave);
+
+        form.addEventListener("submit", event => {
+
+            updateSave();
+
+            const blocked = isConfig
+                ? !event.submitter ||
+                  (event.submitter === save && save.disabled)
+                : save.disabled;
+
+            if (blocked) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        });
+
+        window.addEventListener("pageshow", updateSave);
+
+        updateSave();
+    });
+
+    const settingsForm =
+        document.getElementById("failover-settings");
+
+    let settingsDirty = false;
+
+    if (settingsForm) {
+
+        const interval = settingsForm.elements.interval;
+        const recovery = settingsForm.elements.recovery_time;
+
+        const save = settingsForm.querySelector(
+            'button[type="submit"]'
+        );
+
+        const reset = document.getElementById(
+            "failover-defaults"
+        );
+
+        const initialInterval = interval.valueAsNumber;
+        const initialRecovery = recovery.valueAsNumber;
+
+        function updateButtons() {
+
+            settingsDirty =
+                interval.valueAsNumber !== initialInterval ||
+                recovery.valueAsNumber !== initialRecovery;
+
+            const valid =
+                interval.validity.valid &&
+                recovery.validity.valid;
+
+            save.disabled = !settingsDirty || !valid;
+
+            reset.disabled =
+                interval.valueAsNumber === 5 &&
+                recovery.valueAsNumber === 60;
+        }
+
+        settingsForm.addEventListener(
+            "input", updateButtons
+        );
+
+        settingsForm.addEventListener(
+            "change", updateButtons
+        );
+
+        reset.addEventListener("click", () => {
+            interval.value = 5;
+            recovery.value = 60;
+            updateButtons();
+        });
+
+        settingsForm.addEventListener("submit", event => {
+            if (save.disabled) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        });
+
+        updateButtons();
+    }
+
+
+    const sortList = document.getElementById("vpn-sort-list");
+    let routingDragging = false;
+
+    if (sortList) {
+        let dragged = null;
+
+        const rows = () => Array.from(
+            sortList.querySelectorAll(".vpn-sort-row")
+        );
+
+        const order = () => rows().map(
+            row => row.dataset.server
+        );
+
+        const initial = order();
+
+        function clearMarks() {
+            rows().forEach(row => row.classList.remove(
+                "dragging", "drop-before", "drop-after"
+            ));
+        }
+
+        async function saveOrder() {
+            const updated = order();
+
+            if (JSON.stringify(updated) === JSON.stringify(initial)) {
+                return;
+            }
+
+            show("Изменение приоритетов серверов...");
+
+            try {
+                const data = new FormData();
+
+                data.set("csrf_token",
+                    document.querySelector(
+                        "#vpn-routing-order input[name=csrf_token]"
+                    ).value
+                );
+
+                data.set("before", JSON.stringify(initial));
+                data.set("order", JSON.stringify(updated));
+
+                const result = await json("/routing/reorder", {
+                    method:"POST",
+                    body:data
+                });
+
+                if (result.status !== "RUNNING") {
+                    throw new Error(result.message || "Запрос отклонён");
+                }
+
+                const job = await waitJob("reorder", "adm07");
+
+                if (job.status !== "SUCCESS") {
+                    throw new Error(job.message);
+                }
+
+                const deadline = Date.now() + 90000;
+
+                while (Date.now() < deadline) {
+                    try {
+                        const s = await json("/api/status");
+
+                        const actual = Object.entries(s.servers || {})
+                            .filter(([id, server]) => server.auto)
+                            .sort((a,b) => a[1].priority - b[1].priority)
+                            .map(([id]) => id);
+
+                        if (!s.stale && !s.routing_error &&
+                            JSON.stringify(actual) === JSON.stringify(updated)) {
+                            location.reload();
+                            return;
+                        }
+                    } catch {}
+
+                    await sleep(500);
+                }
+
+                throw new Error(
+                    "Failover пока не подтвердил новые приоритеты."
+                );
+
+            } catch (error) {
+                fail(error.message || "Ошибка изменения приоритетов", true);
+            }
+        }
+
+        sortList.addEventListener("dragstart", event => {
+            const grip = event.target.closest(".vpn-grip");
+
+            if (!grip || grip.disabled || busy || rows().length < 2) {
+                event.preventDefault();
+                return;
+            }
+
+            dragged = grip.closest(".vpn-sort-row");
+            routingDragging = true;
+
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", dragged.dataset.server);
+
+            dragged.classList.add("dragging");
+        });
+
+        sortList.addEventListener("dragover", event => {
+            if (!dragged) return;
+
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+
+            const target = event.target.closest(".vpn-sort-row");
+
+            clearMarks();
+            dragged.classList.add("dragging");
+
+            if (!target || target === dragged) return;
+
+            const rect = target.getBoundingClientRect();
+
+            target.classList.add(
+                event.clientY < rect.top + rect.height / 2
+                    ? "drop-before" : "drop-after"
+            );
+        });
+
+        sortList.addEventListener("drop", event => {
+            if (!dragged) return;
+
+            event.preventDefault();
+
+            const target = event.target.closest(".vpn-sort-row");
+
+            if (target && target !== dragged) {
+                const rect = target.getBoundingClientRect();
+
+                sortList.insertBefore(
+                    dragged,
+                    event.clientY < rect.top + rect.height / 2
+                        ? target : target.nextElementSibling
+                );
+            }
+
+            dragged = null;
+            routingDragging = false;
+            clearMarks();
+
+            saveOrder();
+        });
+
+        sortList.addEventListener("dragend", () => {
+            dragged = null;
+            routingDragging = false;
+            clearMarks();
+        });
+    }
+
+    const refresh = document.querySelector(
+        'meta[name="vpn-refresh"]'
+    );
+
+    if (refresh?.content === "5") {
+
+        let refreshFailures = 0;
+
+        const connectionNotice = document.createElement("div");
+
+        connectionNotice.hidden = true;
+        connectionNotice.textContent =
+            "Связь с панелью потеряна. Данные не обновляются.";
+
+        connectionNotice.style.cssText =
+            "position:fixed;bottom:20px;right:20px;" +
+            "padding:14px 20px;background:#172033;" +
+            "border:1px solid #fbbf24;border-radius:8px;" +
+            "color:#fbbf24;z-index:9000";
+
+        document.body.appendChild(connectionNotice);
+
+        function canRefresh() {
+            return !busy &&
+                !settingsDirty &&
+                !routingDragging &&
+                !settingsForm?.contains(document.activeElement);
+        }
+
+        function prepareUpdate(current, incoming, changes) {
+
+            if (current.nodeType !== incoming.nodeType) {
+                return false;
+            }
+
+            if (current.nodeType === Node.TEXT_NODE) {
+
+                if (current.nodeValue !== incoming.nodeValue) {
+                    changes.push(() => {
+                        current.nodeValue = incoming.nodeValue;
+                    });
+                }
+
+                return true;
+            }
+
+            if (current.nodeType !== Node.ELEMENT_NODE) {
+                return true;
+            }
+
+            if (current.tagName !== incoming.tagName) {
+                return false;
+            }
+
+            if (current.matches("script,style")) {
+                return true;
+            }
+
+            const identity = [
+                "id", "name", "type", "value",
+                "action", "href", "data-server", "formaction"
+            ];
+
+            for (const attr of identity) {
+                if (current.getAttribute(attr) !==
+                    incoming.getAttribute(attr)) {
+                    return false;
+                }
+            }
+
+            const localControl =
+                settingsForm?.contains(current) &&
+                current.matches("button,input,select,textarea");
+
+            const attributes = new Set([
+                ...current.getAttributeNames(),
+                ...incoming.getAttributeNames()
+            ]);
+
+            for (const attr of attributes) {
+
+                if (localControl &&
+                    ["disabled", "class", "style",
+                     "aria-disabled"].includes(attr)) {
+                    continue;
+                }
+
+                const value = incoming.getAttribute(attr);
+
+                if (current.getAttribute(attr) === value) {
+                    continue;
+                }
+
+                changes.push(() => {
+                    if (value === null) {
+                        current.removeAttribute(attr);
+                    } else {
+                        current.setAttribute(attr, value);
+                    }
+                });
+            }
+
+            if (current.childNodes.length !==
+                incoming.childNodes.length) {
+                return false;
+            }
+
+            for (let i = 0; i < current.childNodes.length; i++) {
+
+                if (!prepareUpdate(
+                    current.childNodes[i],
+                    incoming.childNodes[i],
+                    changes
+                )) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        async function refreshDashboard() {
+
+            try {
+
+                if (!canRefresh() || document.hidden) return;
+
+                const controller = new AbortController();
+
+                const timeout = setTimeout(
+                    () => controller.abort(), 8000
+                );
+
+                let html;
+
+                try {
+
+                    const response = await fetch(location.href, {
+                        cache: "no-store",
+                        credentials: "same-origin",
+                        signal: controller.signal
+                    });
+
+                    if (!response.ok) {
+                        throw new Error("HTTP " + response.status);
+                    }
+
+                    html = await response.text();
+
+                } finally {
+                    clearTimeout(timeout);
+                }
+
+                if (!canRefresh()) return;
+
+                const page = new DOMParser().parseFromString(
+                    html, "text/html"
+                );
+
+                const current = document.querySelector("main");
+                const incoming = page.querySelector("main");
+
+                if (!current || !incoming) {
+                    throw new Error("Dashboard unavailable");
+                }
+
+                const changes = [];
+
+                if (!prepareUpdate(current, incoming, changes)) {
+                    location.reload();
+                    return;
+                }
+
+                changes.forEach(update => update());
+
+                refreshFailures = 0;
+                connectionNotice.hidden = true;
+
+            } catch (error) {
+
+                refreshFailures++;
+
+                if (refreshFailures >= 3) {
+                    connectionNotice.hidden = false;
+                }
+
+            } finally {
+
+                setTimeout(refreshDashboard, 5000);
+            }
+        }
+
+        setTimeout(refreshDashboard, 5000);
+    }
+
+    if (refresh?.content === "3") {
+        show("Выполняется операция...");
+
+        (async () => {
+            try {
+                const job = await waitJob(null, null);
+                await waitReady();
+
+                if (job.status === "SUCCESS") {
+                    location.reload();
+                } else {
+                    fail(job.message ||
+                        "Операция завершилась с ошибкой", true);
+                }
+            } catch (error) {
+                fail(error.message, true);
+            }
+        })();
+    }
+})();
+</script>

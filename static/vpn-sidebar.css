@@ -1,0 +1,117 @@
+/* VPN Cascade Manager — shared sidebar */
+
+.vpn-shell {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    min-height: 100vh;
+    align-items: start;
+}
+
+.vpn-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-y: auto;
+    background: #151e2e;
+    border-right: 1px solid #334155;
+    padding: 24px 16px;
+    z-index: 20;
+}
+
+.vpn-sidebar-brand {
+    display: flex;
+    align-items: center;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #e2e8f0;
+    padding: 4px 10px 20px;
+    white-space: nowrap;
+}
+
+.vpn-sidebar-health {
+    font-size: 13px;
+    color: #4ade80;
+    padding: 12px 10px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid #334155;
+    white-space: nowrap;
+}
+
+.vpn-sidebar-health.warning {
+    color: #fbbf24;
+}
+
+.vpn-sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vpn-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 14px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #cbd5e1;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.vpn-nav-item span {
+    white-space: nowrap;
+}
+
+.vpn-nav-item svg {
+    width: 19px;
+    height: 19px;
+    flex: 0 0 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.vpn-nav-item:hover {
+    background: #263449;
+    color: #fff;
+}
+
+.vpn-nav-item.current {
+    color: #4ade80;
+    background: #263449;
+    border-color: #40516a;
+}
+
+@media (max-width: 850px) {
+    .vpn-shell {
+        grid-template-columns: 1fr;
+    }
+
+    .vpn-sidebar {
+        position: relative;
+        height: auto;
+        padding: 16px;
+    }
+
+    .vpn-sidebar-nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 550px) {
+    .vpn-sidebar-nav {
+        grid-template-columns: 1fr;
+    }
+}
