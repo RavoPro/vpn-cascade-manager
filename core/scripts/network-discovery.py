@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only network discovery for VPN Cascade Manager 1.1.0."""
+"""Read-only network discovery for VPN Cascade Manager 1.1.1."""
 
 import argparse
 import ipaddress
@@ -9,7 +9,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 MAIN_CONTAINER = "amnezia-awg2"
 
 NETWORKS = {
