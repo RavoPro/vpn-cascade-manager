@@ -1,0 +1,12 @@
+[Unit]
+Description=VPN Configuration Import
+Requires=vpn-cascade.service
+After=vpn-cascade.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/vpn-import.py
+User=root
+UMask=0077
+Restart=on-failure
+RestartSec=5

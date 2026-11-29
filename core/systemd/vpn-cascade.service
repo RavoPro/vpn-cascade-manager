@@ -1,0 +1,17 @@
+[Unit]
+Description=VPN Cascade Manager
+Requires=docker.service vpn-cascade-guard.service
+After=docker.service vpn-cascade-guard.service network-online.target
+Wants=network-online.target
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vpn-cascade.sh
+RemainAfterExit=yes
+TimeoutStartSec=120
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target docker.service

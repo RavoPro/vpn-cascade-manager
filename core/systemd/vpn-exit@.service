@@ -1,0 +1,16 @@
+[Unit]
+Description=VPN Exit %i
+Requires=vpn-cascade.service
+After=vpn-cascade.service
+PartOf=vpn-cascade.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vpn-exit-up.sh %i
+RemainAfterExit=yes
+TimeoutStartSec=120
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target vpn-cascade.service

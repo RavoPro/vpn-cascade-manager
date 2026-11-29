@@ -1,0 +1,13 @@
+[Unit]
+Description=VPN Cascade Firewall Guard
+Before=docker.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/vpn-cascade/guard.nft
+ExecReload=/usr/sbin/nft -f /etc/vpn-cascade/guard.nft
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

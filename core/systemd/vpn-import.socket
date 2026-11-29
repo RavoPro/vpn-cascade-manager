@@ -1,0 +1,12 @@
+[Unit]
+Description=VPN Import Socket
+
+[Socket]
+ListenStream=/run/vpn-import.sock
+SocketUser=root
+SocketGroup=vpn-import
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=VPN Configuration Emergency Recovery
+After=local-fs.target
+Before=vpn-cascade-guard.service docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/vpn-config-journal.py
+RemainAfterExit=yes
+UMask=0077
