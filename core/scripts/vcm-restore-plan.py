@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VCM 1.3.1 — read-only restore planner."""
+"""VCM 1.3.2 — read-only restore planner."""
 
 import argparse
 import hashlib
