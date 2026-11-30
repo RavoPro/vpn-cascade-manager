@@ -305,7 +305,7 @@ def destination_for(name):
             if "/" not in relative:
                 return Path("/etc/systemd/system") / relative
         match = re.fullmatch(
-            r"((?:vpn|vcm)-[A-Za-z0-9@_.-]+\\.(?:service|socket|timer))\\.d/([A-Za-z0-9_.-]+)",
+            r"((?:vpn|vcm)-[A-Za-z0-9@_.-]+\.(?:service|socket|timer))\.d/([A-Za-z0-9_.-]+)",
             relative
         )
         if match:
