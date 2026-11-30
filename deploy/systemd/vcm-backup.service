@@ -1,0 +1,11 @@
+[Unit]
+Description=VPN Cascade Manager Backup API
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/vcm-backup-api.py
+User=root
+UMask=0077
+Restart=on-failure
+RestartSec=3

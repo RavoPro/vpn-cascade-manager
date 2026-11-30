@@ -8,7 +8,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from flask import (
     Flask, jsonify, render_template_string,
-    request, redirect, url_for, abort
+    request, redirect, url_for, abort, send_file
 )
 
 app = Flask(__name__)
@@ -16,6 +16,7 @@ app.config["MAX_CONTENT_LENGTH"] = 262144
 STATUS = Path("/run/vpn-failover/status.json")
 CONTROL = Path("/var/lib/vpn-panel/control.json")
 CSRF_TOKEN = secrets.token_urlsafe(32)
+VCM_TRANSFER = Path("/var/lib/vcm-transfer")
 
 @app.before_request
 def check_host():
@@ -188,6 +189,75 @@ def save_failover_settings():
 
 
 
+
+
+def vcm_request(data):
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.settimeout(610)
+        conn.connect("/run/vcm-backup.sock")
+        conn.sendall(json.dumps(data).encode() + b"\n")
+
+        with conn.makefile("rb") as stream:
+            raw = stream.readline(8193)
+
+        if not raw or len(raw) > 8192:
+            raise ValueError("Invalid VCM response")
+
+        result = json.loads(raw)
+        if not isinstance(result, dict):
+            raise ValueError("Invalid VCM response")
+
+        return result
+
+
+@app.post("/settings/backup/create")
+def vcm_backup_create():
+    token = request.form.get("csrf_token", "")
+
+    if not secrets.compare_digest(
+        token.encode(), CSRF_TOKEN.encode()
+    ):
+        abort(403)
+
+    try:
+        result = vcm_request({"action": "create"})
+
+        if result.get("status") != "SUCCESS":
+            return "VCM backup creation failed", 500
+
+        filename = result.get("filename", "")
+
+        if not re.fullmatch(
+            r"vcm-backup-[0-9-]+\.vcm", filename
+        ):
+            abort(500)
+
+        path = VCM_TRANSFER / filename
+
+        if path.is_symlink():
+            abort(404)
+
+        resolved = path.resolve(strict=True)
+
+        if resolved.parent != VCM_TRANSFER.resolve():
+            abort(404)
+
+        if not resolved.is_file():
+            abort(404)
+
+        return send_file(
+            str(resolved),
+            as_attachment=True,
+            download_name=filename,
+            mimetype="application/octet-stream",
+            max_age=0
+        )
+
+    except Exception:
+        app.logger.exception("VCM backup failed")
+        return "Не удалось создать резервную копию", 500
+
+
 @app.get("/settings/failover")
 def failover_settings_page():
 
@@ -200,7 +270,7 @@ def failover_settings_page():
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="vpn-refresh" content="5">
-<title>Настройки Failover — VPN Cascade Manager</title>
+<title>Настройки — VPN Cascade Manager</title>
 
 <style>
 * { box-sizing:border-box; }
@@ -368,6 +438,174 @@ h1 {
     line-height:1.6;
 }
 
+
+/* VCM Backup Design */
+.vcm-backup-header {
+    display:flex;
+    align-items:center;
+    gap:22px;
+    margin-bottom:24px;
+}
+
+.vcm-backup-icon {
+    width:60px;
+    height:60px;
+    flex:0 0 60px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:12px;
+    background:#1b2b42;
+    border:1px solid #334963;
+    color:#cbd9ec;
+}
+
+.vcm-backup-title {
+    border-left:2px solid #4ade80;
+    padding-left:24px;
+}
+
+.vcm-backup-title h2 {
+    margin:0 0 7px;
+    font-size:23px;
+}
+
+.vcm-backup-title p {
+    margin:0;
+    color:#a9c2df;
+    font-size:16px;
+}
+
+.vcm-backup-grid {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:18px;
+}
+
+.vcm-card-form {
+    margin:0;
+    min-width:0;
+}
+
+.vcm-card-action {
+    width:100%;
+    min-height:89px;
+    display:flex;
+    align-items:center;
+    gap:22px;
+    padding:17px 24px;
+    text-align:left;
+    border-radius:12px;
+    font-family:inherit;
+    color:#eaf2ff;
+    cursor:pointer;
+    transition:background .2s,border-color .2s,
+               box-shadow .2s,transform .2s;
+}
+
+.vcm-card-action svg {
+    width:48px;
+    height:48px;
+    flex:0 0 48px;
+    stroke:currentColor;
+    fill:none;
+    stroke-width:2.5;
+    stroke-linecap:round;
+    stroke-linejoin:round;
+}
+
+.vcm-card-copy {
+    display:flex;
+    flex-direction:column;
+    gap:7px;
+    min-width:0;
+}
+
+.vcm-card-copy strong {
+    font-size:17px;
+    font-weight:700;
+}
+
+.vcm-card-copy span {
+    font-size:14px;
+    color:#b5c9e2;
+    line-height:1.4;
+}
+
+.vcm-card-create {
+    background:linear-gradient(110deg,#102f2d,#142b31);
+    border:1px solid #23865b;
+}
+
+.vcm-card-create svg {
+    color:#4ade80;
+}
+
+.vcm-card-create:hover {
+    background:linear-gradient(110deg,#174238,#173a3e);
+    border-color:#4ade80;
+    box-shadow:0 0 18px rgba(34,197,94,.12);
+}
+
+.vcm-card-restore {
+    background:linear-gradient(110deg,#17253a,#142237);
+    border:1px solid #405773;
+}
+
+.vcm-card-restore svg {
+    color:#c5d5e9;
+}
+
+.vcm-card-restore:hover:not(:disabled) {
+    background:#20334c;
+    border-color:#7793b5;
+}
+
+.vcm-card-action:active:not(:disabled) {
+    transform:translateY(1px);
+}
+
+.vcm-card-action:focus-visible {
+    outline:2px solid #60a5fa;
+    outline-offset:3px;
+}
+
+.vcm-card-action:disabled {
+    cursor:not-allowed;
+    opacity:.8;
+}
+
+@media(max-width:750px) {
+    .vcm-backup-grid {
+        grid-template-columns:1fr;
+    }
+}
+
+@media(max-width:550px) {
+    .vcm-backup-header {
+        gap:12px;
+    }
+    .vcm-backup-icon {
+        width:48px;
+        height:48px;
+        flex-basis:48px;
+    }
+    .vcm-backup-title {
+        padding-left:14px;
+    }
+    .vcm-backup-title h2 {
+        font-size:19px;
+    }
+    .vcm-backup-title p {
+        font-size:13px;
+    }
+    .vcm-card-action {
+        padding:15px;
+        gap:14px;
+    }
+}
+
+
 @media(max-width:850px) {
     main { padding:20px 16px; }
 }
@@ -393,15 +631,91 @@ h1 {
 <main>
 
 <div class="topline">
-<h1>Настройки Failover</h1>
+<h1>Настройки</h1>
 <div class="updated">
 ⟳ Обновлено: {{ s.checked_at[11:19] if s.get('checked_at') else '—' }}
 </div>
 </div>
 
 <p class="subtitle">
-Управление параметрами автоматического переключения VPN
+Резервное копирование и параметры VPN
 </p>
+
+
+
+<div class="settings-card" style="margin-bottom:22px">
+
+    <div class="vcm-backup-header">
+        <div class="vcm-backup-icon">
+            <svg viewBox="0 0 24 24" width="34" height="34"
+                 fill="none" stroke="currentColor"
+                 stroke-width="1.5" stroke-linecap="round"
+                 stroke-linejoin="round" aria-hidden="true">
+
+                <!-- Верхний диск -->
+                <ellipse cx="12" cy="5" rx="7.5" ry="2.8"
+                         fill="currentColor" stroke="none"/>
+
+                <!-- Боковые стенки -->
+                <path d="M4.5 5v14
+                         c0 1.55 3.35 2.8 7.5 2.8
+                         s7.5-1.25 7.5-2.8V5"/>
+
+                <!-- Разделение дисков -->
+                <path d="M4.5 9.5
+                         c0 1.55 3.35 2.8 7.5 2.8
+                         s7.5-1.25 7.5-2.8"/>
+
+                <path d="M4.5 14
+                         c0 1.55 3.35 2.8 7.5 2.8
+                         s7.5-1.25 7.5-2.8"/>
+            </svg>
+        </div>
+
+        <div class="vcm-backup-title">
+            <h2>Резервное копирование</h2>
+            <p>Создание и восстановление резервной копии конфигурации VPN Cascade Manager</p>
+        </div>
+    </div>
+
+    <div class="vcm-backup-grid">
+
+        <form class="vcm-card-form"
+              method="post"
+              action="/settings/backup/create">
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token }}">
+
+            <button type="submit"
+                    class="vcm-card-action vcm-card-create">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12"/>
+                    <path d="m7 10 5 5 5-5"/>
+                    <path d="M4 17v4h16v-4"/>
+                </svg>
+                <span class="vcm-card-copy">
+                    <strong>Создать резервную копию</strong>
+                    <span>Сохранить текущие настройки в файл .vcm</span>
+                </span>
+            </button>
+        </form>
+
+        <button type="button"
+                class="vcm-card-action vcm-card-restore"
+                disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 15V3"/>
+                <path d="m7 8 5-5 5 5"/>
+                <path d="M4 15v6h16v-6"/>
+            </svg>
+            <span class="vcm-card-copy">
+                <strong>Восстановить из резервной копии</strong>
+                <span>Загрузить файл .vcm и восстановить настройки</span>
+            </span>
+        </button>
+
+    </div>
+</div>
 
 <div class="settings-card">
 

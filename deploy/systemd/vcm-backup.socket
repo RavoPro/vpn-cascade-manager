@@ -1,0 +1,12 @@
+[Unit]
+Description=VCM Backup Socket
+
+[Socket]
+ListenStream=/run/vcm-backup.sock
+SocketUser=root
+SocketGroup=vcm-backup
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
