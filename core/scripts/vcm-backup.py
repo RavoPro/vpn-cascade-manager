@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from datetime import datetime, timezone
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 CONTAINER = "amnezia-awg2"
 DESTINATION = Path("/var/backups/vcm")
 
