@@ -436,6 +436,11 @@ def restore_services(registry):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Validate the archive and current Docker prerequisites without restoring",
+    )
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise RuntimeError("Run as root")
@@ -444,6 +449,15 @@ def main():
     archive_path = args.archive.resolve(strict=True)
     archive, manifest, registry, docker_tar = safe_archive(archive_path)
     preflight(registry)
+
+    if args.check_only:
+        print("VCM BACKUP CHECK: SUCCESS")
+        print("Source version:", manifest.get("application_version"))
+        print("Registered exit servers:", len(registry))
+        print("Archive:", archive_path)
+        print("Restore executed: NO")
+        archive.close()
+        return
 
     if not BACKUP_SCRIPT.is_file():
         raise RuntimeError("Current-state safety backup script is missing")
