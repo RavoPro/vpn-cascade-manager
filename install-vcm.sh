@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 [[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
 [[ -r /etc/os-release ]] || die "Cannot identify OS."
 . /etc/os-release
-[[ "$ID" == ubuntu && "$VCM_VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
+[[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
 command -v apt-get >/dev/null || die "apt-get is required on Ubuntu."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
