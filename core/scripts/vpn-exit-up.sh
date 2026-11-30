@@ -2,6 +2,8 @@
 set -euo pipefail
 
 NAME="${1:?Server name required}"
+source /etc/default/vpn-cascade
+CLIENT_SUBNET="${VCM_AWG_CLIENT_SUBNET:?VCM_AWG_CLIENT_SUBNET is missing; rerun the installer}"
 
 PARAMS=$(python3 - "$NAME" <<'REGISTRY'
 import json
@@ -60,7 +62,7 @@ nsenter -t "$PID" -n sysctl -w \
     net.ipv4.conf.all.rp_filter=2 \
     net.ipv4.conf.default.rp_filter=2
 
-docker exec -i "exit-${NAME}" sh -s -- "$NAME" "$SOURCE" "$GATEWAY" "$TABLE" <<'EXIT'
+docker exec -i "exit-${NAME}" sh -s -- "$NAME" "$SOURCE" "$GATEWAY" "$TABLE" "$CLIENT_SUBNET" <<'EXIT'
 set -eu
 umask 077
 
@@ -68,6 +70,7 @@ NAME="$1"
 SOURCE="$2"
 GATEWAY="$3"
 TABLE="$4"
+CLIENT_SUBNET="$5"
 PREF0=$((TABLE * 100))
 PREF1=$((PREF0 + 1))
 
@@ -88,7 +91,7 @@ if ! ip link show dev awg-${NAME} >/dev/null 2>&1; then
     awg-quick up /run/awg-${NAME}.conf
 fi
 
-ip -4 route replace 10.8.224.0/24 \
+ip -4 route replace "$CLIENT_SUBNET" \
     via 172.30.70.7 dev "$TRANSIT"
 
 ip -4 route replace unreachable default \
@@ -100,7 +103,7 @@ ip -4 route replace default dev awg-${NAME} \
 while ip -4 rule del pref $PREF0 2>/dev/null; do :; done
 
 ip -4 rule add pref $PREF0 \
-    iif "$TRANSIT" from 10.8.224.0/24 lookup "$TABLE"
+    iif "$TRANSIT" from "$CLIENT_SUBNET" lookup "$TABLE"
 
 # Health Check routing
 while ip -4 rule del pref $PREF1 2>/dev/null; do :; done
@@ -109,25 +112,25 @@ ip -4 rule add pref $PREF1 from ${SOURCE}/32 lookup "$TABLE"
 iptables -C FORWARD -i "$TRANSIT" -j DROP 2>/dev/null ||
 iptables -I FORWARD 1 -i "$TRANSIT" -j DROP
 
-iptables -C FORWARD -s 10.8.224.0/24 \
+iptables -C FORWARD -s "$CLIENT_SUBNET" \
     -i "$TRANSIT" -o awg-${NAME} -j ACCEPT 2>/dev/null ||
-iptables -I FORWARD 1 -s 10.8.224.0/24 \
+iptables -I FORWARD 1 -s "$CLIENT_SUBNET" \
     -i "$TRANSIT" -o awg-${NAME} -j ACCEPT
 
-iptables -C FORWARD -d 10.8.224.0/24 \
+iptables -C FORWARD -d "$CLIENT_SUBNET" \
     -i awg-${NAME} -o "$TRANSIT" \
     -m conntrack --ctstate RELATED,ESTABLISHED \
     -j ACCEPT 2>/dev/null ||
-iptables -I FORWARD 1 -d 10.8.224.0/24 \
+iptables -I FORWARD 1 -d "$CLIENT_SUBNET" \
     -i awg-${NAME} -o "$TRANSIT" \
     -m conntrack --ctstate RELATED,ESTABLISHED \
     -j ACCEPT
 
 iptables -t nat -C POSTROUTING \
-    -s 10.8.224.0/24 -o awg-${NAME} \
+    -s "$CLIENT_SUBNET" -o awg-${NAME} \
     -j MASQUERADE 2>/dev/null ||
 iptables -t nat -A POSTROUTING \
-    -s 10.8.224.0/24 -o awg-${NAME} \
+    -s "$CLIENT_SUBNET" -o awg-${NAME} \
     -j MASQUERADE
 
 ip -4 route show table "$TABLE"
