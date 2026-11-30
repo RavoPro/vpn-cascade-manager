@@ -45,6 +45,17 @@ print(interface.network)
 PY
 )"
 
+python3 - "$AWG_SUBNET" <<'PY'
+import ipaddress,sys
+client=ipaddress.ip_network(sys.argv[1], strict=False)
+for reserved in (
+    ipaddress.ip_network("172.30.70.0/24"),
+    ipaddress.ip_network("172.30.71.0/24"),
+):
+    if client.overlaps(reserved):
+        raise SystemExit(f"AmneziaWG client subnet {client} overlaps VCM cascade network {reserved}")
+PY
+
 UPLINK="${VCM_UPLINK_IFACE:-}"
 if [[ -z "$UPLINK" ]]; then
   mapfile -t DEVS < <(ip -j -4 route show default | python3 -c 'import json,sys; print("\n".join(sorted({x["dev"] for x in json.load(sys.stdin) if x.get("dev")})))')
