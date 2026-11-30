@@ -1,48 +1,34 @@
+set -Eeuo pipefail
+cd /opt/vpn-panel
+
+cp -a README.md "README.md.bak-$(date +%Y%m%d-%H%M%S)"
+
+cat > README.md <<'EOF'
 # VPN Cascade Manager by Ravo
 
-**VPN Cascade Manager** — система управления VPN-серверами,
-каскадной маршрутизацией, Failover и мониторингом
-на базе Amnezia.
+**VPN Cascade Manager (VCM)** — система централизованного управления VPN-серверами, каскадной маршрутизацией, автоматическим переключением Failover и мониторингом на базе Amnezia.
 
 ## Возможности
 
-- Управление VPN-серверами.
-- Каскадная маршрутизация трафика.
+- Управление VPN-серверами и конфигурациями.
+- Каскадная маршрутизация VPN-трафика.
 - Автоматическое переключение Failover.
 - Мониторинг доступности серверов.
-- Импорт и управление конфигурациями.
+- Импорт, редактирование и управление конфигурациями.
 - Автоматическое обнаружение сетевых параметров.
 - Веб-интерфейс управления.
 - История событий и операций.
+- Резервное копирование конфигурации VPN Cascade Manager.
+- Экспорт Docker-образов для автономного восстановления.
 
 ## Получить проект
 
 **GitHub:**
+
 https://github.com/RavoPro/vpn-cascade-manager
 
-Клонировать исходный код версии 1.1.1:
+### Клонирование версии 1.2.0
 
 ```bash
-git clone --branch v1.1.1 https://github.com/RavoPro/vpn-cascade-manager.git
+git clone --branch v1.2.0 https://github.com/RavoPro/vpn-cascade-manager.git
 cd vpn-cascade-manager
-```
-
-> Данная команда загружает исходный код проекта.
-> Автоматический установщик будет опубликован отдельно.
-
-## Структура проекта
-
-- `app.py` — веб-приложение.
-- `core/scripts/` — системные скрипты.
-- `core/systemd/` — службы Systemd.
-- `docker/` — Docker-компоненты.
-- `static/` — стили и JavaScript.
-- `templates/` — HTML-шаблоны.
-- `install/` — установочные компоненты.
-
-## Версия
-
-**v1.1.1**
-
-Автор: RavoPro
-VPN Cascade Manager by Ravo
