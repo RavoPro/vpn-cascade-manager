@@ -298,7 +298,7 @@ def destination_for(name):
 
     if name.startswith("host/usr/local/sbin/"):
         filename = name.rsplit("/", 1)[-1]
-        if filename.startswith(("vpn-", "vcm-")) and filename.endswith((".py", ".sh")):
+        if filename.startswith(("vpn-", "vcm-", "vcm_")) and filename.endswith((".py", ".sh")):
             return Path("/usr/local/sbin") / filename
         return None
 
