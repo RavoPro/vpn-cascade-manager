@@ -176,8 +176,13 @@ normalize_vcm_state_dir() {
     diff -qr "$resolved" "$tmp" >/dev/null ||
       die "State-directory migration verification failed: $name"
 
-    # Keep the original data in the installer backup for rollback.
-    mv "$resolved" "$BACKUP/${name}.private-original"
+    # Verify the installer backup before removing the obsolete private copy.
+    [[ -d "$BACKUP/var/lib/$name" ]] ||
+      die "State-directory backup is missing: $name"
+    diff -qr "$resolved" "$BACKUP/var/lib/$name" >/dev/null ||
+      die "State-directory backup verification failed: $name"
+
+    rm -rf -- "$resolved"
     rm -- "$path"
     mv "$tmp" "$path"
   elif [[ -e "$path" ]]; then
