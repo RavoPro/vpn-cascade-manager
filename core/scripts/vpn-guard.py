@@ -68,7 +68,7 @@ table inet vpn_cascade_guard {{
     chain forward {{
         type filter hook forward priority -10; policy accept;
 
-        iifname {{ "amn0", "docker0" }} oifname "{UPLINK}" udp sport {AMNEZIA_PORT} ct direction reply ct status dnat ct original proto-dst 9797 counter accept
+        iifname {{ "amn0", "docker0" }} oifname "{UPLINK}" udp sport {AMNEZIA_PORT} ct direction reply ct status dnat ct original proto-dst {AMNEZIA_PORT} counter accept
 
         iifname {{ "amn0", "docker0" }} counter drop
 """)
