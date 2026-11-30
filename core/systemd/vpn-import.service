@@ -4,6 +4,7 @@ Requires=vpn-cascade.service
 After=vpn-cascade.service
 
 [Service]
+EnvironmentFile=-/etc/default/vpn-cascade
 Type=simple
 ExecStart=/usr/bin/python3 /usr/local/sbin/vpn-import.py
 User=root
