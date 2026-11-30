@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 IFS=$'\n\t'
-VERSION="1.3.2"
+VCM_VERSION="1.3.2"
 REPO="RavoPro/vpn-cascade-manager"
 MAIN="amnezia-awg2"
 TRANSIT="vpn-transit"
@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 [[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
 [[ -r /etc/os-release ]] || die "Cannot identify OS."
 . /etc/os-release
-[[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
+[[ "$ID" == ubuntu && "$VCM_VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
 command -v apt-get >/dev/null || die "apt-get is required on Ubuntu."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -22,9 +22,9 @@ apt-get install -y -qq ca-certificates curl python3-venv iproute2 nftables util-
 for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command -v "$c" >/dev/null || die "Missing command: $c"; done
 systemctl is-active --quiet docker.service || die "Docker is not running. Install and configure Amnezia first."
 docker inspect "$MAIN" >/dev/null 2>&1 || die "Container amnezia-awg2 not found. This installs VCM alongside an existing AmneziaWG server."
-log "Download VCM $VERSION"
-if ! curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VERSION.tar.gz" -o "$WORK/src.tgz"; then
-  log "Release tag v$VERSION is not published yet; using the validated main branch snapshot"
+log "Download VCM $VCM_VERSION"
+if ! curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VCM_VERSION.tar.gz" -o "$WORK/src.tgz"; then
+  log "Release tag v$VCM_VERSION is not published yet; using the validated main branch snapshot"
   curl -fsSL "https://github.com/$REPO/archive/refs/heads/main.tar.gz" -o "$WORK/src.tgz"
 fi
 mkdir "$WORK/src"
@@ -165,7 +165,7 @@ for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-
  systemctl is-active --quiet "$u" || { systemctl --no-pager --full status "$u" || true; die "Service failed: $u"; }
 done
 
-printf '\nVPN CASCADE MANAGER %s INSTALLED/UPDATED\n' "$VERSION"
+printf '\nVPN CASCADE MANAGER %s INSTALLED/UPDATED\n' "$VCM_VERSION"
 printf 'Uplink: %s\nBackup: %s\n' "$UPLINK" "$BACKUP"
 printf 'Panel: 127.0.0.1:8080 (reverse proxy must forward Host: 127.0.0.1:8080)\n'
 printf 'Amnezia itself, domain and reverse-proxy configuration are not installed or changed.\n'
