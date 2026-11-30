@@ -1,0 +1,24 @@
+name: VCM validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Python syntax
+        run: python -m compileall -q app.py core/scripts
+      - name: Validate installer shell syntax
+        run: bash -n install-vcm.sh
+      - name: Run restore safety tests
+        run: python -m unittest discover -s core/scripts/tests -v
