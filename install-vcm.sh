@@ -141,7 +141,7 @@ for p in /etc/systemd/system/vpn-*.service.d \
  [[ -e "$p" ]] && cp -a --parents "$p" "$BACKUP/"
 done
 mkdir -p "$BACKUP/usr/local/sbin"
-find /usr/local/sbin -maxdepth 1 -type f \( -name 'vpn-*' -o -name 'vcm-*' \) -exec cp -a -t "$BACKUP/usr/local/sbin" {} + || true
+find /usr/local/sbin -maxdepth 1 -type f \( -name 'vpn-*' -o -name 'vcm-*' -o -name 'vcm_*.py' \) -exec cp -a -t "$BACKUP/usr/local/sbin" {} + || true
 
 getent group vpn-import >/dev/null || groupadd --system vpn-import
 getent group vcm-backup >/dev/null || groupadd --system vcm-backup
