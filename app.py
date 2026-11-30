@@ -1566,6 +1566,9 @@ def load_main_server_name():
             and 1 <= len(name) <= 40
             and name.isprintable()
         ):
+            # Migrate the historical hard-coded default on hosts other than ADM07.
+            if name == "ADM07" and get_main_server_hostname() != "ADM07":
+                return get_main_server_hostname()
             return name
 
     except (OSError, ValueError, TypeError):
