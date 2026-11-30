@@ -4,6 +4,7 @@ After=local-fs.target
 
 [Service]
 Type=simple
+Sockets=vcm-backup.socket
 ExecStart=/usr/bin/python3 /usr/local/sbin/vcm-backup-api.py
 User=root
 UMask=0077
