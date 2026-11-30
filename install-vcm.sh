@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 IFS=$'\n\t'
-VCM_VERSION="1.3.2"
+VCM_VERSION="1.3.3"
 REPO="RavoPro/vpn-cascade-manager"
 MAIN="amnezia-awg2"
 TRANSIT="vpn-transit"
@@ -36,11 +36,24 @@ for n in $(seq 1 30); do docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 &
 docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 || die "Amnezia awg0 interface is unavailable."
 AWG_ADDR="$(docker exec "$MAIN" ip -o -4 addr show dev awg0 | awk '{for(i=1;i<=NF;i++) if($i=="inet"){print $(i+1);exit}}')"
 [[ -n "$AWG_ADDR" ]] || die "Cannot read awg0 IPv4 address."
-python3 - "$AWG_ADDR" <<'PY'
+AWG_SUBNET="$(python3 - "$AWG_ADDR" <<'PY'
 import ipaddress,sys
-actual=ipaddress.ip_interface(sys.argv[1]).network
-expected=ipaddress.ip_network("10.8.224.0/24")
-if actual != expected: raise SystemExit(f"Amnezia awg0 must use {expected}; detected {actual}")
+interface=ipaddress.ip_interface(sys.argv[1])
+if interface.version != 4 or interface.network.prefixlen > 30:
+    raise SystemExit("Amnezia awg0 must have a usable IPv4 client subnet (/1 through /30)")
+print(interface.network)
+PY
+)"
+
+python3 - "$AWG_SUBNET" <<'PY'
+import ipaddress,sys
+client=ipaddress.ip_network(sys.argv[1], strict=False)
+for reserved in (
+    ipaddress.ip_network("172.30.70.0/24"),
+    ipaddress.ip_network("172.30.71.0/24"),
+):
+    if client.overlaps(reserved):
+        raise SystemExit(f"AmneziaWG client subnet {client} overlaps VCM cascade network {reserved}")
 PY
 
 UPLINK="${VCM_UPLINK_IFACE:-}"
@@ -128,7 +141,7 @@ for p in /etc/systemd/system/vpn-*.service.d \
  [[ -e "$p" ]] && cp -a --parents "$p" "$BACKUP/"
 done
 mkdir -p "$BACKUP/usr/local/sbin"
-find /usr/local/sbin -maxdepth 1 -type f \( -name 'vpn-*' -o -name 'vcm-*' \) -exec cp -a -t "$BACKUP/usr/local/sbin" {} + || true
+find /usr/local/sbin -maxdepth 1 -type f \( -name 'vpn-*' -o -name 'vcm-*' -o -name 'vcm_*.py' \) -exec cp -a -t "$BACKUP/usr/local/sbin" {} + || true
 
 getent group vpn-import >/dev/null || groupadd --system vpn-import
 getent group vcm-backup >/dev/null || groupadd --system vcm-backup
@@ -145,7 +158,7 @@ if [[ ! -e /etc/vpn-cascade/servers.json ]]; then printf '{}\n' > /etc/vpn-casca
 python3 -c 'import json; d=json.load(open("/etc/vpn-cascade/servers.json")); assert isinstance(d,dict)'
 chmod 0600 /etc/vpn-cascade/servers.json
 chown -R root:root /etc/vpn-cascade /root/vpn-exits
-printf 'VCM_UPLINK_IFACE=%s\n' "$UPLINK" > /etc/default/vpn-cascade
+printf 'VCM_UPLINK_IFACE=%s\nVCM_AWG_CLIENT_SUBNET=%s\n' "$UPLINK" "$AWG_SUBNET" > /etc/default/vpn-cascade
 chmod 0644 /etc/default/vpn-cascade
 
 log "Install application and services"
@@ -208,6 +221,6 @@ for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-
 done
 
 printf '\nVPN CASCADE MANAGER %s INSTALLED/UPDATED\n' "$VCM_VERSION"
-printf 'Uplink: %s\nBackup: %s\n' "$UPLINK" "$BACKUP"
+printf 'Uplink: %s\nClient subnet: %s\nBackup: %s\n' "$UPLINK" "$AWG_SUBNET" "$BACKUP"
 printf 'Panel: 127.0.0.1:8080 (reverse proxy must forward Host: 127.0.0.1:8080)\n'
 printf 'Amnezia itself, domain and reverse-proxy configuration are not installed or changed.\n'

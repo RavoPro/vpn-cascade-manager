@@ -1,6 +1,9 @@
 import importlib.util
 import unittest
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 SCRIPT = Path(__file__).resolve().parents[1] / "vcm-restore.py"
 SPEC = importlib.util.spec_from_file_location("vcm_restore", SCRIPT)
@@ -48,6 +51,14 @@ class RestoreValidationTests(unittest.TestCase):
             target,
             Path("/etc/systemd/system/vpn-panel.service.d/10-state.conf")
         )
+
+    def test_vcm_network_helper_is_restored(self):
+        target = VCM.destination_for("host/usr/local/sbin/vcm_network.py")
+        self.assertEqual(target, Path("/usr/local/sbin/vcm_network.py"))
+
+    def test_vcm_network_environment_is_restored(self):
+        target = VCM.destination_for("host/etc/default/vpn-cascade")
+        self.assertEqual(target, Path("/etc/default/vpn-cascade"))
 
     def test_main_amnezia_config_is_never_restored(self):
         self.assertIsNone(VCM.destination_for("amnezia/awg0.conf"))

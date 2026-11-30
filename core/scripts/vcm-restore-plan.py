@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VCM 1.3.2 — read-only restore planner."""
+"""VCM 1.3.3 — read-only restore planner."""
 
 import argparse
 import hashlib
@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from datetime import datetime, timezone
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 
 NETWORK_PLAN = Path("/var/backups/vcm/network-plan.json")
 OUTPUT = Path("/var/backups/vcm/restore-plan.json")

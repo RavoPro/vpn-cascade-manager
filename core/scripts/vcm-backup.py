@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from datetime import datetime, timezone
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 CONTAINER = "amnezia-awg2"
 DESTINATION = Path("/var/backups/vcm")
 
@@ -119,7 +119,7 @@ def main():
         for original in sorted(installed_scripts.iterdir()):
             name = original.name
 
-            if not (name.startswith("vpn-") or name.startswith("vcm-")):
+            if not name.startswith(("vpn-", "vcm-", "vcm_")):
                 continue
 
             if (
@@ -138,6 +138,7 @@ def main():
 
         # Main configuration
         add_tree("/etc/vpn-cascade", "host/etc/vpn-cascade")
+        add_file("/etc/default/vpn-cascade", "host/etc/default/vpn-cascade")
         add_tree("/root/vpn-exits", "host/root/vpn-exits")
         add_tree("/var/lib/vpn-panel", "host/var/lib/vpn-panel")
 

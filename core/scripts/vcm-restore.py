@@ -14,8 +14,9 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
+from vcm_network import get_client_subnet
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 ARCHIVE_LIMIT = 2 * 1024**3
 UNPACKED_LIMIT = 8 * 1024**3
 MAIN = "amnezia-awg2"
@@ -94,12 +95,15 @@ def validate_registry(data):
         if table := cfg.get("route_table"):
             if table != 100 + slot:
                 raise ValueError(f"Route table does not match address slot for {name}")
-        if source in (
-            ipaddress.ip_network("10.8.224.0/24"),
+        client_subnet = get_client_subnet(required=False)
+        reserved = [
             ipaddress.ip_network("172.30.70.0/24"),
             ipaddress.ip_network("172.30.71.0/24"),
-        ):
-            raise ValueError(f"VPN source address overlaps cascade networks for {name}")
+        ]
+        if client_subnet is not None:
+            reserved.append(client_subnet)
+        if any(source in network for network in reserved):
+            raise ValueError(f"VPN source address overlaps configured client/cascade networks for {name}")
         if not endpoint.is_global or not expected.is_global:
             raise ValueError(f"Non-public endpoint/expected egress IP for {name}")
         if endpoint == ipaddress.IPv4Address("152.228.116.224"):
@@ -159,7 +163,7 @@ def safe_archive(archive_path):
         if manifest.get("format") != "VCM":
             raise ValueError("Invalid VCM format")
         version = manifest.get("application_version")
-        if version not in {"1.2.0", "1.3.0", "1.3.1", "1.3.2"}:
+        if version not in {"1.2.0", "1.3.0", "1.3.1", "1.3.2", "1.3.3"}:
             raise ValueError("Unsupported backup version")
         if manifest.get("host") != os.uname().nodename:
             raise ValueError("Restore is allowed only on the original host")
@@ -294,9 +298,12 @@ def destination_for(name):
 
     if name.startswith("host/usr/local/sbin/"):
         filename = name.rsplit("/", 1)[-1]
-        if filename.startswith(("vpn-", "vcm-")) and filename.endswith((".py", ".sh")):
+        if filename.startswith(("vpn-", "vcm-", "vcm_")) and filename.endswith((".py", ".sh")):
             return Path("/usr/local/sbin") / filename
         return None
+
+    if name == "host/etc/default/vpn-cascade":
+        return Path("/etc/default/vpn-cascade")
 
     if name.startswith("host/etc/vpn-cascade/"):
         relative = name[len("host/etc/vpn-cascade/"):]
