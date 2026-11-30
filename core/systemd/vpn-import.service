@@ -6,6 +6,7 @@ After=vpn-cascade.service
 [Service]
 EnvironmentFile=-/etc/default/vpn-cascade
 Type=simple
+Sockets=vpn-import.socket
 ExecStart=/usr/bin/python3 /usr/local/sbin/vpn-import.py
 User=root
 UMask=0077
