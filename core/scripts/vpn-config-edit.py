@@ -9,6 +9,7 @@ import hashlib
 import ipaddress
 import base64
 from pathlib import Path
+from vcm_network import source_conflicts
 
 BASE = Path("/etc/vpn-cascade")
 REGISTRY = BASE / "servers.json"
@@ -123,12 +124,8 @@ def validate_config(name, text, revision):
 
     source = ipaddress.IPv4Address(metadata["source"])
 
-    if any(source in ipaddress.IPv4Network(net) for net in (
-        "10.8.224.0/24",
-        "172.30.70.0/24",
-        "172.30.71.0/24"
-    )):
-        raise ValueError("VPN address conflict")
+    if source_conflicts(source):
+        raise ValueError("VPN address conflicts with the configured AmneziaWG client or cascade subnet")
 
     if metadata["endpoint_ip"] == "152.228.116.224":
         raise ValueError("Endpoint cannot be adm07")
