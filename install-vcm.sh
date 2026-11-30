@@ -153,19 +153,6 @@ getent group vcm-backup >/dev/null || groupadd --system vcm-backup
 install -d -m 0755 /opt/vpn-panel /usr/local/sbin
 install -d -m 0700 /etc/vpn-cascade /root/vpn-exits
 
-# Persistent staging directories are ordinary group-managed paths, not DynamicUser StateDirectory entries.
-normalize_vcm_state_dir vcm-upload 2770 0660
-normalize_vcm_state_dir vcm-transfer 2750 0640
-install -d -m 0750 /var/log/vpn-cascade-history
-touch /var/log/vpn-cascade-history/history.lock
-chmod 0660 /var/log/vpn-cascade-history/history.lock
-if [[ ! -e /etc/vpn-cascade/servers.json ]]; then printf '{}\n' > /etc/vpn-cascade/servers.json; fi
-python3 -c 'import json; d=json.load(open("/etc/vpn-cascade/servers.json")); assert isinstance(d,dict)'
-chmod 0600 /etc/vpn-cascade/servers.json
-chown -R root:root /etc/vpn-cascade /root/vpn-exits
-printf 'VCM_UPLINK_IFACE=%s\nVCM_AWG_CLIENT_SUBNET=%s\n' "$UPLINK" "$AWG_SUBNET" > /etc/default/vpn-cascade
-chmod 0644 /etc/default/vpn-cascade
-
 # Stop consumers before changing their state paths or socket activation.
 systemctl stop vpn-panel.service || true
 systemctl stop vpn-import.socket vcm-backup.socket || true
@@ -207,6 +194,20 @@ normalize_vcm_state_dir() {
     rmdir "$private"
   fi
 }
+
+# Persistent staging directories are ordinary group-managed paths, not DynamicUser StateDirectory entries.
+normalize_vcm_state_dir vcm-upload 2770 0660
+normalize_vcm_state_dir vcm-transfer 2750 0640
+install -d -m 0750 /var/log/vpn-cascade-history
+touch /var/log/vpn-cascade-history/history.lock
+chmod 0660 /var/log/vpn-cascade-history/history.lock
+if [[ ! -e /etc/vpn-cascade/servers.json ]]; then printf '{}\n' > /etc/vpn-cascade/servers.json; fi
+python3 -c 'import json; d=json.load(open("/etc/vpn-cascade/servers.json")); assert isinstance(d,dict)'
+chmod 0600 /etc/vpn-cascade/servers.json
+chown -R root:root /etc/vpn-cascade /root/vpn-exits
+printf 'VCM_UPLINK_IFACE=%s\nVCM_AWG_CLIENT_SUBNET=%s\n' "$UPLINK" "$AWG_SUBNET" > /etc/default/vpn-cascade
+chmod 0644 /etc/default/vpn-cascade
+
 
 log "Install application and services"
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
