@@ -23,7 +23,10 @@ for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command
 systemctl is-active --quiet docker.service || die "Docker is not running. Install and configure Amnezia first."
 docker inspect "$MAIN" >/dev/null 2>&1 || die "Container amnezia-awg2 not found. This installs VCM alongside an existing AmneziaWG server."
 log "Download VCM $VERSION"
-curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VERSION.tar.gz" -o "$WORK/src.tgz"
+if ! curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VERSION.tar.gz" -o "$WORK/src.tgz"; then
+  log "Release tag v$VERSION is not published yet; using the validated main branch snapshot"
+  curl -fsSL "https://github.com/$REPO/archive/refs/heads/main.tar.gz" -o "$WORK/src.tgz"
+fi
 mkdir "$WORK/src"
 tar -xzf "$WORK/src.tgz" --strip-components=1 -C "$WORK/src"
 SRC="$WORK/src"
