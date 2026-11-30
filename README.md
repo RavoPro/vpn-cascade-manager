@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/vcm-hero.svg" alt="VPN Cascade Manager — abstract shield and cascading network illustration" width="100%">
+</p>
+
 # VPN Cascade Manager by Ravo
 
 **VPN Cascade Manager (VCM)** — система централизованного управления VPN-серверами, каскадной маршрутизацией, автоматическим Failover и мониторингом на базе AmneziaWG.
