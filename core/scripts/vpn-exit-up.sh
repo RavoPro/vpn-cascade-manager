@@ -82,6 +82,14 @@ test -n "$TRANSIT"
 
 echo "Transit interface: $TRANSIT"
 
+# Remove rules/routes left by VCM <= 1.3.2 if the client subnet has changed.
+if [ "$CLIENT_SUBNET" != "10.8.224.0/24" ]; then
+    ip -4 route del 10.8.224.0/24 via 172.30.70.7 dev "$TRANSIT" 2>/dev/null || true
+    while iptables -D FORWARD -s 10.8.224.0/24 -i "$TRANSIT" -o awg-${NAME} -j ACCEPT 2>/dev/null; do :; done
+    while iptables -D FORWARD -d 10.8.224.0/24 -i awg-${NAME} -o "$TRANSIT" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null; do :; done
+    while iptables -t nat -D POSTROUTING -s 10.8.224.0/24 -o awg-${NAME} -j MASQUERADE 2>/dev/null; do :; done
+fi
+
 if ! ip link show dev awg-${NAME} >/dev/null 2>&1; then
     tr -d '\r' < /run/${NAME}.conf | sed -E \
       -e '/^[[:space:]]*(DNS|Table)[[:space:]]*=/d' \
