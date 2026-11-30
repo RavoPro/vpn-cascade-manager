@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from vcm_network import get_client_subnet
 
-VERSION = "1.3.4"
+VERSION = "1.3.5"
 ARCHIVE_LIMIT = 2 * 1024**3
 UNPACKED_LIMIT = 8 * 1024**3
 MAIN = "amnezia-awg2"
@@ -163,7 +163,7 @@ def safe_archive(archive_path):
         if manifest.get("format") != "VCM":
             raise ValueError("Invalid VCM format")
         version = manifest.get("application_version")
-        if version not in {"1.2.0", "1.3.0", "1.3.1", "1.3.2", "1.3.3", "1.3.4"}:
+        if version not in {"1.2.0", "1.3.0", "1.3.1", "1.3.2", "1.3.3", "1.3.4", "1.3.5"}:
             raise ValueError("Unsupported backup version")
         if manifest.get("host") != os.uname().nodename:
             raise ValueError("Restore is allowed only on the original host")

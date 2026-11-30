@@ -82,7 +82,7 @@ def inspect_archive(filename, directory=TRANSFER):
             raise ValueError("Invalid VCM format")
 
         version = manifest.get("application_version")
-        if version not in {"1.2.0", "1.3.0", "1.3.1", "1.3.2"}:
+        if version not in {"1.2.0", "1.3.0", "1.3.1", "1.3.2", "1.3.3", "1.3.4", "1.3.5"}:
             raise ValueError("Unsupported VCM version")
 
         files = manifest.get("files")

@@ -10,5 +10,6 @@ Sockets=vpn-import.socket
 ExecStart=/usr/bin/python3 /usr/local/sbin/vpn-import.py
 User=root
 UMask=0077
-Restart=on-failure
-RestartSec=5
+# The socket unit owns activation and remains available if this process exits.
+# Do not restart the API without a fresh socket-activation handoff.
+Restart=no
