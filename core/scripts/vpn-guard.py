@@ -19,9 +19,13 @@ def uplink_interface():
             text=True, timeout=5
         )
         defaults = json.loads(routes)
-        devices = sorted({item.get("dev") for item in defaults if item.get("dev")})
+        devices = sorted({
+            item.get("dev") for item in defaults if item.get("dev")
+        })
         if len(devices) != 1:
-            raise RuntimeError("Cannot determine a single IPv4 uplink interface")
+            raise RuntimeError(
+                "Cannot determine a single IPv4 uplink interface"
+            )
         candidate = devices[0]
 
     if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", candidate):
@@ -37,7 +41,9 @@ def amnezia_port():
         ["docker", "exec", "amnezia-awg2", "awg", "show", "awg0"],
         capture_output=True, text=True, timeout=10, check=True
     )
-    match = re.search(r"(?m)^\\s*listening port:\\s*(\\d+)", result.stdout)
+    match = re.search(
+        r"(?m)^\s*listening port:\s*(\d+)", result.stdout
+    )
     if not match:
         raise RuntimeError("Cannot detect AmneziaWG listening port")
     port = int(match.group(1))
@@ -55,16 +61,16 @@ registry = Path(
 
 servers = json.loads(registry.read_text())
 
-print("""add table inet vpn_cascade_guard
+print(f"""add table inet vpn_cascade_guard
 flush table inet vpn_cascade_guard
 
-table inet vpn_cascade_guard {
-    chain forward {
+table inet vpn_cascade_guard {{
+    chain forward {{
         type filter hook forward priority -10; policy accept;
 
-        iifname { "amn0", "docker0" } oifname "" + UPLINK + " udp sport { " + str(AMNEZIA_PORT) + " } ct direction reply ct status dnat ct original proto-dst 9797 counter accept
+        iifname {{ "amn0", "docker0" }} oifname "{UPLINK}" udp sport {AMNEZIA_PORT} ct direction reply ct status dnat ct original proto-dst 9797 counter accept
 
-        iifname { "amn0", "docker0" } counter drop
+        iifname {{ "amn0", "docker0" }} counter drop
 """)
 
 for name, config in servers.items():
@@ -80,7 +86,7 @@ for name, config in servers.items():
 
     print(
         f'        iifname "vpn-exit-wan" '
-        f'oifname "" + UPLINK + "" '
+        f'oifname "{UPLINK}" '
         f'ip saddr {source} '
         f'ip daddr {endpoint} '
         f'udp dport {port} counter accept'
