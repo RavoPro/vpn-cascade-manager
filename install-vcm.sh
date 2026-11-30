@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+IFS=$'\n\t'
+VERSION="1.3.2"
+REPO="RavoPro/vpn-cascade-manager"
+MAIN="amnezia-awg2"
+TRANSIT="vpn-transit"
+WAN="vpn-exit-wan"
+WORK="$(mktemp -d -t vcm-install.XXXXXXXX)"
+BACKUP="/var/backups/vcm-install/$(date -u +%Y%m%d-%H%M%S)"
+log(){ printf '\n[VCM] %s\n' "$*"; }
+die(){ printf '\n[VCM ERROR] %s\n' "$*" >&2; exit 1; }
+trap 'rm -rf "$WORK"' EXIT
+[[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
+for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command -v "$c" >/dev/null || die "Missing command: $c"; done
+[[ -r /etc/os-release ]] || die "Cannot identify OS."
+. /etc/os-release
+[[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
+systemctl is-active --quiet docker.service || die "Docker is not running. Install and configure Amnezia first."
+docker inspect "$MAIN" >/dev/null 2>&1 || die "Container amnezia-awg2 not found. This installs VCM alongside an existing AmneziaWG server."
+log "Download VCM $VERSION"
+curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VERSION.tar.gz" -o "$WORK/src.tgz"
+mkdir "$WORK/src"
+tar -xzf "$WORK/src.tgz" --strip-components=1 -C "$WORK/src"
+SRC="$WORK/src"
+[[ -f "$SRC/app.py" && -d "$SRC/core/scripts" && -d "$SRC/core/systemd" ]] || die "Release archive has an unexpected layout."
+
+log "Check AmneziaWG"
+docker start "$MAIN" >/dev/null
+for n in $(seq 1 30); do docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 && break; sleep 1; done
+docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 || die "Amnezia awg0 interface is unavailable."
+AWG_ADDR="$(docker exec "$MAIN" ip -o -4 addr show dev awg0 | awk '{for(i=1;i<=NF;i++) if($i=="inet"){print $(i+1);exit}}')"
+[[ -n "$AWG_ADDR" ]] || die "Cannot read awg0 IPv4 address."
+python3 - "$AWG_ADDR" <<'PY'
+import ipaddress,sys
+actual=ipaddress.ip_interface(sys.argv[1]).network
+expected=ipaddress.ip_network("10.8.224.0/24")
+if actual != expected: raise SystemExit(f"Amnezia awg0 must use {expected}; detected {actual}")
+PY
+
+UPLINK="${VCM_UPLINK_IFACE:-}"
+if [[ -z "$UPLINK" ]]; then
+  mapfile -t DEVS < <(ip -j -4 route show default | python3 -c 'import json,sys; print("\n".join(sorted({x["dev"] for x in json.load(sys.stdin) if x.get("dev")})))')
+  [[ "${#DEVS[@]}" -eq 1 ]] || die "Cannot identify one IPv4 uplink. Set VCM_UPLINK_IFACE explicitly."
+  UPLINK="${DEVS[0]}"
+fi
+[[ "$UPLINK" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]] || die "Invalid uplink interface."
+ip link show "$UPLINK" >/dev/null 2>&1 || die "Uplink interface does not exist: $UPLINK"
+
+log "Check Docker and host subnet conflicts"
+python3 - <<'PY'
+import ipaddress,json,subprocess
+wanted=[ipaddress.ip_network("172.30.70.0/24"),ipaddress.ip_network("172.30.71.0/24")]
+occupied=[]
+for i in json.loads(subprocess.check_output(["ip","-j","-4","addr"],text=True)):
+ for a in i.get("addr_info",[]):
+  if a.get("local"): occupied.append(ipaddress.ip_interface(f'{a["local"]}/{a["prefixlen"]}').network)
+for r in json.loads(subprocess.check_output(["ip","-j","-4","route","show"],text=True)):
+ if r.get("dst") and r["dst"]!="default":
+  try: occupied.append(ipaddress.ip_network(r["dst"],strict=False))
+  except ValueError: pass
+for nid in subprocess.check_output(["docker","network","ls","-q"],text=True).split():
+ n=json.loads(subprocess.check_output(["docker","network","inspect",nid],text=True))[0]
+ for x in n.get("IPAM",{}).get("Config") or []:
+  if x.get("Subnet"): occupied.append(ipaddress.ip_network(x["Subnet"],strict=False))
+for w in wanted:
+ for o in occupied:
+  if w.overlaps(o) and o!=w: raise SystemExit(f"Subnet overlap: {w} conflicts with {o}")
+PY
+
+ensure_network(){
+ local name="$1" subnet="$2" internal="$3"
+ if docker network inspect "$name" >/dev/null 2>&1; then
+  python3 - "$name" "$subnet" "$internal" <<'PY'
+import json,subprocess,sys
+name,subnet,internal=sys.argv[1:]
+n=json.loads(subprocess.check_output(["docker","network","inspect",name],text=True))[0]
+actual={x.get("Subnet") for x in (n.get("IPAM",{}).get("Config") or [])}
+if subnet not in actual: raise SystemExit(f"{name} exists with unexpected subnet: {actual}")
+if bool(n.get("Internal")) != (internal=="true"): raise SystemExit(f"{name} has unexpected Internal setting")
+PY
+ else
+  if [[ "$internal" == true ]]; then docker network create --driver bridge --internal --subnet "$subnet" "$name" >/dev/null
+  else docker network create --driver bridge --subnet "$subnet" --opt com.docker.network.bridge.name=vpn-exit-wan "$name" >/dev/null
+  fi
+ fi
+}
+ensure_network "$TRANSIT" "172.30.70.0/24" true
+ensure_network "$WAN" "172.30.71.0/24" false
+CURRENT_IP="$(docker inspect "$MAIN" --format '{{with index .NetworkSettings.Networks "vpn-transit"}}{{.IPAddress}}{{end}}')"
+if [[ -z "$CURRENT_IP" ]]; then docker network connect --ip 172.30.70.7 "$TRANSIT" "$MAIN"
+elif [[ "$CURRENT_IP" != 172.30.70.7 ]]; then die "Amnezia is attached to vpn-transit at unexpected address $CURRENT_IP"
+fi
+docker exec "$MAIN" ip -o -4 addr show | grep -F '172.30.70.7/24' >/dev/null || die "Transit address 172.30.70.7/24 not visible in Amnezia container."
+
+log "Back up existing VCM files"
+mkdir -p "$BACKUP" /var/backups/vcm-install
+chmod 0700 /var/backups/vcm-install "$BACKUP"
+for p in /opt/vpn-panel /etc/vpn-cascade /root/vpn-exits /etc/systemd/system/vpn-panel.service.d /etc/systemd/system/docker.service.d; do
+ [[ -e "$p" ]] && cp -a --parents "$p" "$BACKUP/"
+done
+mkdir -p "$BACKUP/usr/local/sbin"
+find /usr/local/sbin -maxdepth 1 -type f \( -name 'vpn-*' -o -name 'vcm-*' \) -exec cp -a -t "$BACKUP/usr/local/sbin" {} + || true
+
+getent group vpn-import >/dev/null || groupadd --system vpn-import
+getent group vcm-backup >/dev/null || groupadd --system vcm-backup
+install -d -m 0755 /opt/vpn-panel /usr/local/sbin
+install -d -m 0700 /etc/vpn-cascade /root/vpn-exits /var/lib/vpn-upload
+install -d -m 0750 /var/log/vpn-cascade-history
+if [[ ! -e /etc/vpn-cascade/servers.json ]]; then printf '{}\n' > /etc/vpn-cascade/servers.json; fi
+python3 -c 'import json; d=json.load(open("/etc/vpn-cascade/servers.json")); assert isinstance(d,dict)'
+chmod 0600 /etc/vpn-cascade/servers.json
+chown -R root:root /etc/vpn-cascade /root/vpn-exits
+
+log "Install application and services"
+find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+cp -a "$SRC/." /opt/vpn-panel/
+find /opt/vpn-panel -type d \( -name .git -o -name __pycache__ \) -prune -exec rm -rf {} +
+find /opt/vpn-panel -type f -name '*.pyc' -delete
+for f in "$SRC"/core/scripts/*; do [[ -f "$f" ]] && install -m 0755 "$f" "/usr/local/sbin/$(basename "$f")"; done
+cp -a "$SRC/core/systemd/." /etc/systemd/system/
+[[ ! -d "$SRC/deploy/systemd" ]] || cp -a "$SRC/deploy/systemd/." /etc/systemd/system/
+python3 -m venv /opt/vpn-panel/venv
+/opt/vpn-panel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /opt/vpn-panel/requirements.txt
+chown -R root:root /opt/vpn-panel
+
+printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-vpn-cascade.conf
+sysctl -w net.ipv4.ip_forward=1 >/dev/null
+VCM_UPLINK_IFACE="$UPLINK" python3 /usr/local/sbin/vpn-guard.py /etc/vpn-cascade/servers.json > "$WORK/guard.nft"
+nft -c -f "$WORK/guard.nft"
+install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
+nft -f /etc/vpn-cascade/guard.nft
+
+if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
+ die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
+fi
+systemctl start vpn-config-recovery.service || die "Configuration recovery service failed."
+
+systemctl daemon-reload
+systemctl enable vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket >/dev/null
+systemctl restart vpn-cascade-guard.service
+systemctl restart vpn-cascade.service
+
+mapfile -t EXITS < <(python3 - <<'PY'
+import json,re
+for n in json.load(open("/etc/vpn-cascade/servers.json")):
+ if re.fullmatch(r"adm[0-9]{2,3}",n) and n!="adm07": print(n)
+PY
+)
+for n in "${EXITS[@]}"; do systemctl enable "vpn-exit@$n.service" >/dev/null; systemctl restart "vpn-exit@$n.service"; done
+systemctl restart vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket
+
+for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket; do
+ systemctl is-active --quiet "$u" || { systemctl --no-pager --full status "$u" || true; die "Service failed: $u"; }
+done
+
+printf '\nVPN CASCADE MANAGER %s INSTALLED/UPDATED\n' "$VERSION"
+printf 'Uplink: %s\nBackup: %s\n' "$UPLINK" "$BACKUP"
+printf 'Panel: 127.0.0.1:8080 (reverse proxy must forward Host: 127.0.0.1:8080)\n'
+printf 'Amnezia itself, domain and reverse-proxy configuration are not installed or changed.\n'
