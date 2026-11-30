@@ -302,6 +302,9 @@ def destination_for(name):
             return Path("/usr/local/sbin") / filename
         return None
 
+    if name == "host/etc/default/vpn-cascade":
+        return Path("/etc/default/vpn-cascade")
+
     if name.startswith("host/etc/vpn-cascade/"):
         relative = name[len("host/etc/vpn-cascade/"):]
         if relative == "config-save.pending.json" or ".." in PurePosixPath(relative).parts:
