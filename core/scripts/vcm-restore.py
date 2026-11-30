@@ -85,6 +85,19 @@ def validate_registry(data):
             raise ValueError(f"Invalid transit gateway for {name}")
         if wan_ip not in ipaddress.ip_network("172.30.71.0/24"):
             raise ValueError(f"Invalid WAN address for {name}")
+        slot = int(str(gateway).split(".")[-1])
+        wan_slot = int(str(wan_ip).split(".")[-1])
+        if not 2 <= slot <= 150 or slot == 7 or wan_slot != slot:
+            raise ValueError(f"Invalid transit/WAN slot for {name}")
+        if table := cfg.get("route_table"):
+            if table != 100 + slot:
+                raise ValueError(f"Route table does not match address slot for {name}")
+        if source in (
+            ipaddress.ip_network("10.8.224.0/24"),
+            ipaddress.ip_network("172.30.70.0/24"),
+            ipaddress.ip_network("172.30.71.0/24"),
+        ):
+            raise ValueError(f"VPN source address overlaps cascade networks for {name}")
         if not endpoint.is_global or not expected.is_global:
             raise ValueError(f"Non-public endpoint/expected egress IP for {name}")
         if endpoint != expected:
