@@ -7,7 +7,7 @@
 Для первоначальной установки VCM на сервер с уже установленной AmneziaWG или для обновления существующей установки используется **одна и та же команда**:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/RavoPro/vpn-cascade-manager/v1.3.2/install-vcm.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/RavoPro/vpn-cascade-manager/main/install-vcm.sh | sudo bash
 ```
 
 Установщик определяет текущее состояние VCM, сохраняет существующие настройки и конфигурации, устанавливает файлы приложения и systemd-компоненты, проверяет Docker-сети и запускает службы. Перед изменением файлов создаётся локальная резервная копия в `/var/backups/vcm-install/`.
@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/RavoPro/vpn-cascade-manager/v1.3.2/
 Если на сервере несколько IPv4 default-route, укажите внешний интерфейс явно:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/RavoPro/vpn-cascade-manager/v1.3.2/install-vcm.sh | sudo VCM_UPLINK_IFACE=eth0 bash
+curl -fsSL https://raw.githubusercontent.com/RavoPro/vpn-cascade-manager/main/install-vcm.sh | sudo VCM_UPLINK_IFACE=eth0 bash
 ```
 
 Замените `eth0` на фактическое имя внешнего интерфейса.
