@@ -105,6 +105,20 @@ for p in /opt/vpn-panel /etc/vpn-cascade /root/vpn-exits /etc/default/vpn-cascad
  [[ -e "$p" ]] && cp -a --parents "$p" "$BACKUP/"
 done
 
+# Preserve panel state through systemd's /var/lib/vpn-panel symlink.
+# Dereference the link so the actual state files are included in rollback data.
+if [[ -d /var/lib/vpn-panel ]]; then
+ cp -aL --parents /var/lib/vpn-panel "$BACKUP/"
+fi
+
+# Preserve installed VPN/VCM unit files as well as their drop-ins.
+for p in /etc/systemd/system/vpn-*.service \
+         /etc/systemd/system/vpn-*.socket \
+         /etc/systemd/system/vcm-*.service \
+         /etc/systemd/system/vcm-*.socket; do
+ [[ -f "$p" ]] && cp -a --parents "$p" "$BACKUP/"
+done
+
 # Preserve existing VPN/VCM systemd drop-ins before installing new ones.
 for p in /etc/systemd/system/vpn-*.service.d \
          /etc/systemd/system/vpn-*.socket.d \
@@ -120,6 +134,10 @@ getent group vpn-import >/dev/null || groupadd --system vpn-import
 getent group vcm-backup >/dev/null || groupadd --system vcm-backup
 install -d -m 0755 /opt/vpn-panel /usr/local/sbin
 install -d -m 0700 /etc/vpn-cascade /root/vpn-exits
+
+# Persistent backup staging directories used by the panel and privileged API.
+install -d -o root -g vcm-backup -m 2770 /var/lib/vcm-upload
+install -d -o root -g vcm-backup -m 2750 /var/lib/vcm-transfer
 install -d -m 0750 /var/log/vpn-cascade-history
 touch /var/log/vpn-cascade-history/history.lock
 chmod 0660 /var/log/vpn-cascade-history/history.lock
@@ -158,19 +176,20 @@ python3 -m venv /opt/vpn-panel/venv
 /opt/vpn-panel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /opt/vpn-panel/requirements.txt
 chown -R root:root /opt/vpn-panel
 
-printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-vpn-cascade.conf
-sysctl -w net.ipv4.ip_forward=1 >/dev/null
-VCM_UPLINK_IFACE="$UPLINK" python3 /usr/local/sbin/vpn-guard.py /etc/vpn-cascade/servers.json > "$WORK/guard.nft"
-nft -c -f "$WORK/guard.nft"
-install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
-nft -f /etc/vpn-cascade/guard.nft
+# Load the newly installed unit files before invoking the recovery unit.
+systemctl daemon-reload
 
 if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
  die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
 fi
 systemctl start vpn-config-recovery.service || die "Configuration recovery service failed."
 
-systemctl daemon-reload
+printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-vpn-cascade.conf
+sysctl -w net.ipv4.ip_forward=1 >/dev/null
+VCM_UPLINK_IFACE="$UPLINK" python3 /usr/local/sbin/vpn-guard.py /etc/vpn-cascade/servers.json > "$WORK/guard.nft"
+nft -c -f "$WORK/guard.nft"
+install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
+nft -f /etc/vpn-cascade/guard.nft
 systemctl enable vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket >/dev/null
 systemctl restart vpn-cascade-guard.service
 systemctl restart vpn-cascade.service
