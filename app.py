@@ -2,6 +2,8 @@ import json
 import socket
 import re
 import os
+import ipaddress
+import urllib.request
 import secrets
 import tempfile
 from pathlib import Path
@@ -1526,6 +1528,30 @@ app.add_url_rule(
 MAIN_SERVER_FILE = Path("/var/lib/vpn-panel/main-server.json")
 
 
+def get_main_server_ip():
+    """Resolve this panel host public IPv4; never reuse an exit-server IP."""
+    endpoints = ("https://api.ipify.org", "https://ifconfig.me/ip")
+    for endpoint in endpoints:
+        try:
+            request_obj = urllib.request.Request(
+                endpoint,
+                headers={"User-Agent": "VPN-Cascade-Manager/1.3.4"}
+            )
+            with urllib.request.urlopen(request_obj, timeout=3) as response:
+                value = response.read(64).decode("ascii").strip()
+            address = ipaddress.ip_address(value)
+            if isinstance(address, ipaddress.IPv4Address) and address.is_global:
+                return str(address)
+        except (OSError, ValueError, UnicodeError):
+            continue
+    return "Не определён"
+
+
+def get_main_server_hostname():
+    hostname = socket.gethostname().strip()
+    return hostname.upper() if hostname else "MAIN-SERVER"
+
+
 def load_main_server_name():
 
     try:
@@ -1545,7 +1571,7 @@ def load_main_server_name():
     except (OSError, ValueError, TypeError):
         pass
 
-    return "ADM07"
+    return get_main_server_hostname()
 
 
 @app.get("/servers")
@@ -2181,7 +2207,7 @@ placeholder="Название сервера">
 
 <div class="main-server-ip">
 <span>IP-адрес</span>
-<strong>152.228.116.224</strong>
+<strong>{{ main_server_ip }}</strong>
 </div>
 
 </section>
@@ -2507,7 +2533,8 @@ aria-label="Редактировать {{ server.label or name }}">
         s=get_status(),
         csrf_token=CSRF_TOKEN,
         job=import_status(),
-        main_server_name=load_main_server_name()
+        main_server_name=load_main_server_name(),
+        main_server_ip=get_main_server_ip()
     )
 
 
@@ -2821,7 +2848,7 @@ justify-content:space-between;gap:16px;flex-wrap:wrap">
 
 
 </div>
-<div class="muted">adm07 · 152.228.116.224</div>
+<div class="muted">{{ main_server_name }} · {{ main_server_ip }}</div>
 
 {% if s.stale or s.routing_error or s.error %}
 <p class="red">Внимание: данные устарели или обнаружена ошибка.</p>
@@ -3044,7 +3071,9 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 <script src="/static/vpn-sidebar.js" defer></script>
 </body>
 </html>
-""", s=get_status(), csrf_token=CSRF_TOKEN, job=import_status())
+""", s=get_status(), csrf_token=CSRF_TOKEN, job=import_status(),
+         main_server_name=load_main_server_name(),
+         main_server_ip=get_main_server_ip())
 
 
 def import_request(data):
