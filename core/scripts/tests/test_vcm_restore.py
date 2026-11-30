@@ -52,6 +52,10 @@ class RestoreValidationTests(unittest.TestCase):
             Path("/etc/systemd/system/vpn-panel.service.d/10-state.conf")
         )
 
+    def test_vcm_network_environment_is_restored(self):
+        target = VCM.destination_for("host/etc/default/vpn-cascade")
+        self.assertEqual(target, Path("/etc/default/vpn-cascade"))
+
     def test_main_amnezia_config_is_never_restored(self):
         self.assertIsNone(VCM.destination_for("amnezia/awg0.conf"))
         self.assertIsNone(VCM.destination_for("docker/containers.json"))
