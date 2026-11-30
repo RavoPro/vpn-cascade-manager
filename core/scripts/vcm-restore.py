@@ -68,7 +68,7 @@ def validate_registry(data):
     if len(data) > 149:
         raise ValueError("Too many registered exits")
     priorities = []
-    gateways, wan_ips, tables = set(), set(), set()
+    gateways, wan_ips, tables, sources = set(), set(), set(), set()
     for name, cfg in data.items():
         if not isinstance(name, str) or not re.fullmatch(r"adm[0-9]{2,3}", name) or name == "adm07":
             raise ValueError(f"Invalid/reserved exit ID: {name}")
@@ -100,6 +100,11 @@ def validate_registry(data):
             raise ValueError(f"VPN source address overlaps cascade networks for {name}")
         if not endpoint.is_global or not expected.is_global:
             raise ValueError(f"Non-public endpoint/expected egress IP for {name}")
+        if endpoint == ipaddress.IPv4Address("152.228.116.224"):
+            raise ValueError(f"Reserved ADM07 endpoint used by {name}")
+        if source in sources:
+            raise ValueError(f"Duplicate tunnel source address for {name}")
+        sources.add(source)
         if endpoint != expected:
             raise ValueError(f"Endpoint and expected egress IP differ for {name}")
         table = cfg["route_table"]
