@@ -25,6 +25,16 @@ for i in $(seq 1 30); do
 done
 
 docker exec amnezia-awg2 ip link show dev awg0 >/dev/null
+ACTUAL_ADDR="$(docker exec amnezia-awg2 ip -o -4 addr show dev awg0 | awk '{for(i=1;i<=NF;i++) if($i=="inet"){print $(i+1);exit}}')"
+ACTUAL_SUBNET="$(python3 - "$ACTUAL_ADDR" <<'PY'
+import ipaddress,sys
+print(ipaddress.ip_interface(sys.argv[1]).network)
+PY
+)"
+[[ "$ACTUAL_SUBNET" == "$CLIENT_SUBNET" ]] || {
+    echo "Configured client subnet $CLIENT_SUBNET differs from live awg0 subnet $ACTUAL_SUBNET; rerun the VCM installer." >&2
+    exit 1
+}
 
 PID=$(docker inspect -f '{{.State.Pid}}' amnezia-awg2)
 
@@ -41,6 +51,11 @@ TRANSIT=$(ip -o -4 addr show | awk '$4=="172.30.70.7/24" {sub(/@.*/, "", $2); pr
 test -n "$TRANSIT"
 
 echo "Transit interface: $TRANSIT"
+
+# Remove the legacy fixed subnet exception when migrating from VCM <= 1.3.2.
+if [ "$CLIENT_SUBNET" != "10.8.224.0/24" ]; then
+    while iptables -t nat -D POSTROUTING -s 10.8.224.0/24 -o "$TRANSIT" -j ACCEPT 2>/dev/null; do :; done
+fi
 
 # Prevent NAT on transit network
 iptables -t nat -C POSTROUTING -s "$CLIENT_SUBNET" -o "$TRANSIT" -j ACCEPT 2>/dev/null ||
