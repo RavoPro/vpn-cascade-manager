@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from datetime import datetime, timezone
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 CONTAINER = "amnezia-awg2"
 DESTINATION = Path("/var/backups/vcm")
 
@@ -65,6 +65,77 @@ def main():
                     relative = original.relative_to(src)
                     add_file(original, Path(destination) / relative)
 
+        # Complete VPN Cascade Manager application source.
+        excluded_dirs = {
+            ".git", "venv", "__pycache__", "node_modules",
+            ".pytest_cache", ".mypy_cache"
+        }
+
+        excluded_files = {
+            ".env", ".env.local", ".env.production"
+        }
+
+        def add_application_tree(source, destination):
+            src = Path(source)
+
+            for root, dirs, files in os.walk(src, followlinks=False):
+                dirs[:] = [
+                    d for d in dirs
+                    if d not in excluded_dirs
+                    and not (Path(root) / d).is_symlink()
+                ]
+
+                for filename in files:
+                    original = Path(root) / filename
+
+                    if original.is_symlink() or not original.is_file():
+                        continue
+
+                    if filename in excluded_files or filename.startswith(".env"):
+                        continue
+
+                    if (
+                        filename.endswith((".pyc", ".pyo", ".log",
+                                           ".sock", ".pid", ".vcm"))
+                        or ".bak" in filename
+                        or ".backup" in filename
+                        or ".pre-" in filename
+                        or filename.endswith((".key", ".pem", ".p12",
+                                               ".pfx", ".db", ".sqlite",
+                                               ".sqlite3"))
+                    ):
+                        continue
+
+                    relative = original.relative_to(src)
+                    add_file(original, Path(destination) / relative)
+
+        add_application_tree(
+            "/opt/vpn-panel", "application"
+        )
+
+        # Active installed VPN and VCM system scripts.
+        installed_scripts = Path("/usr/local/sbin")
+
+        for original in sorted(installed_scripts.iterdir()):
+            name = original.name
+
+            if not (name.startswith("vpn-") or name.startswith("vcm-")):
+                continue
+
+            if (
+                original.is_symlink()
+                or not original.is_file()
+                or ".bak" in name
+                or ".pre-" in name
+                or ".old" in name
+            ):
+                continue
+
+            add_file(
+                original,
+                Path("host/usr/local/sbin") / name
+            )
+
         # Main configuration
         add_tree("/etc/vpn-cascade", "host/etc/vpn-cascade")
         add_tree("/root/vpn-exits", "host/root/vpn-exits")
@@ -86,6 +157,9 @@ def main():
             "vpn-import.socket",
             "vpn-exit@.service",
             "vpn-config-recovery.service",
+            "vpn-exit-adm08.service",
+            "vcm-backup.service",
+            "vcm-backup.socket",
         ]
 
         for unit in units:
@@ -101,6 +175,45 @@ def main():
         add_tree(
             "/etc/systemd/system/docker.service.d",
             "host/systemd/docker.service.d"
+        )
+
+        # Enabled VPN/VCM systemd units.
+        unit_result = subprocess.run(
+            [
+                "systemctl", "list-unit-files",
+                "--no-legend", "--no-pager"
+            ],
+            capture_output=True,
+            text=True,
+            check=True
+        )
+
+        enabled_units = []
+
+        for line in unit_result.stdout.splitlines():
+            fields = line.split()
+
+            if len(fields) < 2:
+                continue
+
+            unit, state = fields[:2]
+
+            if (
+                unit.startswith(("vpn-", "vcm-"))
+                or unit == "docker.service"
+            ):
+                enabled_units.append({
+                    "unit": unit,
+                    "state": state
+                })
+
+        enabled_target = stage / "host/systemd/enabled-units.json"
+        enabled_target.parent.mkdir(parents=True, exist_ok=True)
+        enabled_target.write_text(
+            json.dumps(enabled_units, indent=2)
+        )
+        collected.append(
+            "host/systemd/enabled-units.json"
         )
 
         # Amnezia configuration from running container

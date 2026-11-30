@@ -12,11 +12,12 @@ from flask import (
 )
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 262144
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024 * 1024
 STATUS = Path("/run/vpn-failover/status.json")
 CONTROL = Path("/var/lib/vpn-panel/control.json")
 CSRF_TOKEN = secrets.token_urlsafe(32)
 VCM_TRANSFER = Path("/var/lib/vcm-transfer")
+VCM_UPLOAD = Path("/var/lib/vcm-upload")
 
 @app.before_request
 def check_host():
@@ -256,6 +257,73 @@ def vcm_backup_create():
     except Exception:
         app.logger.exception("VCM backup failed")
         return "Не удалось создать резервную копию", 500
+
+
+
+@app.post("/settings/backup/inspect")
+def vcm_backup_inspect():
+    token = request.form.get("csrf_token", "")
+
+    if not secrets.compare_digest(
+        token.encode(), CSRF_TOKEN.encode()
+    ):
+        abort(403)
+
+    uploaded = request.files.get("archive")
+
+    if not uploaded or not uploaded.filename:
+        return jsonify(status="ERROR",
+                       message="Файл не выбран"), 400
+
+    if not uploaded.filename.lower().endswith(".vcm"):
+        return jsonify(status="ERROR",
+                       message="Требуется файл .vcm"), 400
+
+    filename = (
+        "vcm-backup-"
+        + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        + "-"
+        + str(secrets.randbelow(10**10)).zfill(10)
+        + ".vcm"
+    )
+
+    path = VCM_UPLOAD / filename
+
+    try:
+        fd, temporary = tempfile.mkstemp(
+            prefix=".upload-",
+            dir=str(VCM_UPLOAD)
+        )
+
+        os.close(fd)
+        temporary_path = Path(temporary)
+
+        try:
+            uploaded.save(str(temporary_path))
+            os.replace(temporary_path, path)
+
+            result = vcm_request({
+                "action": "inspect_upload",
+                "filename": filename
+            })
+
+            if result.get("status") != "SUCCESS":
+                return jsonify(result), 400
+
+            return jsonify(result)
+
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+    except Exception:
+        app.logger.exception("VCM archive inspection failed")
+        return jsonify(
+            status="ERROR",
+            message="Не удалось проверить резервную копию"
+        ), 500
+
+    finally:
+        path.unlink(missing_ok=True)
 
 
 @app.get("/settings/failover")
@@ -700,19 +768,46 @@ h1 {
             </button>
         </form>
 
-        <button type="button"
-                class="vcm-card-action vcm-card-restore"
-                disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 15V3"/>
-                <path d="m7 8 5-5 5 5"/>
-                <path d="M4 15v6h16v-6"/>
-            </svg>
-            <span class="vcm-card-copy">
-                <strong>Восстановить из резервной копии</strong>
-                <span>Загрузить файл .vcm и восстановить настройки</span>
-            </span>
-        </button>
+        <form id="vcm-upload-form"
+              class="vcm-card-form"
+              method="post"
+              enctype="multipart/form-data"
+              action="/settings/backup/inspect">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token }}">
+
+            <input id="vcm-archive"
+                   type="file"
+                   name="archive"
+                   accept=".vcm"
+                   required
+                   style="display:none">
+
+            <button type="button"
+                    id="vcm-restore-button"
+                    class="vcm-card-action vcm-card-restore">
+
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 15V3"/>
+                    <path d="m7 8 5-5 5 5"/>
+                    <path d="M4 15v6h16v-6"/>
+                </svg>
+
+                <span class="vcm-card-copy">
+                    <strong>Восстановить из резервной копии</strong>
+                    <span>Загрузить файл .vcm и восстановить настройки</span>
+                </span>
+            </button>
+        </form>
+
+        <div id="vcm-inspect-result"
+             style="display:none;grid-column:1/-1;
+                    margin-top:12px;padding:18px;
+                    border:1px solid #405773;border-radius:12px;
+                    color:#eaf2ff"
+             aria-live="polite">
+        </div>
 
     </div>
 </div>
@@ -836,6 +931,126 @@ id="failover-defaults" disabled>
     });
 
     update();
+})();
+
+(function() {
+    const form = document.getElementById("vcm-upload-form");
+    if (!form) return;
+
+    const input = document.getElementById("vcm-archive");
+    const button = document.getElementById("vcm-restore-button");
+    const result = document.getElementById("vcm-inspect-result");
+
+    button.addEventListener("click", function() {
+        if (!button.disabled) input.click();
+    });
+
+    input.addEventListener("change", function() {
+        if (!input.files.length) return;
+
+        const file = input.files[0];
+
+        result.style.display = "block";
+
+        if (!file.name.toLowerCase().endsWith(".vcm")) {
+            result.textContent = "Допускаются только файлы .vcm";
+            input.value = "";
+            return;
+        }
+
+        result.textContent =
+            "Выбран архив: " + file.name +
+            ". Выполняется проверка...";
+
+        form.requestSubmit();
+    });
+
+    form.addEventListener("submit", async function(event) {
+        event.preventDefault();
+
+        if (!input.files.length) return;
+
+        const file = input.files[0];
+
+        button.disabled = true;
+        result.style.display = "block";
+        result.textContent =
+            "Архив " + file.name + ": загрузка и проверка...";
+
+        try {
+            const response = await fetch(form.action, {
+                method: "POST",
+                body: new FormData(form),
+                credentials: "same-origin"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || data.status !== "SUCCESS") {
+                throw new Error(
+                    data.message || "Проверка архива не пройдена"
+                );
+            }
+
+            result.replaceChildren();
+
+            const heading = document.createElement("h3");
+            heading.textContent =
+                "Проверка резервной копии успешна";
+            result.appendChild(heading);
+
+            const rows = [
+                ["Выбранный файл", file.name],
+                ["Версия VCM", data.version],
+                ["Исходный сервер", data.source_host],
+                ["Целевой сервер", data.target_host],
+                ["Совпадение серверов", data.same_host ? "Да" : "Нет"],
+                ["Проверено файлов", data.files],
+                ["VPN-серверов", data.servers],
+                ["Docker-контейнеров", data.containers],
+                ["Docker-образов", data.docker_images],
+                ["Размер Docker-архива",
+                    (data.docker_archive_bytes / 1048576).toFixed(2) + " MB"],
+                ["SHA-256", data.sha256]
+            ];
+
+            for (const [label, value] of rows) {
+                const line = document.createElement("p");
+                line.style.margin = "8px 0";
+                line.style.overflowWrap = "anywhere";
+
+                const strong = document.createElement("strong");
+                strong.textContent = label + ": ";
+
+                line.append(
+                    strong,
+                    document.createTextNode(String(value ?? "—"))
+                );
+
+                result.appendChild(line);
+            }
+
+            const notice = document.createElement("p");
+            notice.style.color = "#facc15";
+            notice.textContent =
+                "Архив проверен. Восстановление конфигурации " +
+                "не выполнялось.";
+
+            result.appendChild(notice);
+
+        } catch (error) {
+            result.replaceChildren();
+
+            const message = document.createElement("p");
+            message.style.color = "#f87171";
+            message.textContent = error.message;
+
+            result.appendChild(message);
+
+        } finally {
+            button.disabled = false;
+        }
+    });
 })();
 </script>
 
