@@ -138,6 +138,7 @@ def main():
 
         # Main configuration
         add_tree("/etc/vpn-cascade", "host/etc/vpn-cascade")
+        add_file("/etc/default/vpn-cascade", "host/etc/default/vpn-cascade")
         add_tree("/root/vpn-exits", "host/root/vpn-exits")
         add_tree("/var/lib/vpn-panel", "host/var/lib/vpn-panel")
 
