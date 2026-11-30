@@ -52,6 +52,10 @@ class RestoreValidationTests(unittest.TestCase):
             Path("/etc/systemd/system/vpn-panel.service.d/10-state.conf")
         )
 
+    def test_vcm_network_helper_is_restored(self):
+        target = VCM.destination_for("host/usr/local/sbin/vcm_network.py")
+        self.assertEqual(target, Path("/usr/local/sbin/vcm_network.py"))
+
     def test_vcm_network_environment_is_restored(self):
         target = VCM.destination_for("host/etc/default/vpn-cascade")
         self.assertEqual(target, Path("/etc/default/vpn-cascade"))
