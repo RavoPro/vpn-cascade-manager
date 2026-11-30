@@ -12,10 +12,14 @@ log(){ printf '\n[VCM] %s\n' "$*"; }
 die(){ printf '\n[VCM ERROR] %s\n' "$*" >&2; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
 [[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
-for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command -v "$c" >/dev/null || die "Missing command: $c"; done
 [[ -r /etc/os-release ]] || die "Cannot identify OS."
 . /etc/os-release
 [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
+command -v apt-get >/dev/null || die "apt-get is required on Ubuntu."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq ca-certificates curl python3-venv iproute2 nftables util-linux
+for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command -v "$c" >/dev/null || die "Missing command: $c"; done
 systemctl is-active --quiet docker.service || die "Docker is not running. Install and configure Amnezia first."
 docker inspect "$MAIN" >/dev/null 2>&1 || die "Container amnezia-awg2 not found. This installs VCM alongside an existing AmneziaWG server."
 log "Download VCM $VERSION"
