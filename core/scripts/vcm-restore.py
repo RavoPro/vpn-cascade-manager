@@ -41,7 +41,7 @@ def run(args, timeout=300, capture=True, env=None):
     return result.stdout or ""
 
 
-def atomic_write(path, data, mode=0o600):
+def atomic_write(path, data, mode=0o600, uid=None, gid=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".vcm-restore-", dir=path.parent)
@@ -51,6 +51,8 @@ def atomic_write(path, data, mode=0o600):
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, mode)
+        if uid is not None and gid is not None:
+            os.chown(temporary, uid, gid)
         os.replace(temporary, path)
         directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -336,7 +338,13 @@ def snapshot_file(path, snapshots, changed):
     if path in snapshots:
         return
     if path.exists() and path.is_file() and not path.is_symlink():
-        snapshots[path] = (path.read_bytes(), path.stat().st_mode & 0o777)
+        stat = path.stat()
+        snapshots[path] = (
+            path.read_bytes(),
+            stat.st_mode & 0o777,
+            stat.st_uid,
+            stat.st_gid,
+        )
     else:
         snapshots[path] = None
     changed.append(path)
@@ -349,15 +357,20 @@ def restore_files(archive, snapshots, changed):
             continue
         data = archive.read(name)
         snapshot_file(destination, snapshots, changed)
+        uid = gid = None
         if str(destination).startswith("/usr/local/sbin/"):
             mode = 0o755
         elif str(destination).startswith(("/etc/vpn-cascade/", "/root/vpn-exits/")):
             mode = 0o600
         elif str(destination).startswith("/var/lib/vpn-panel/"):
             mode = 0o600
+            # StateDirectory is owned by the DynamicUser. Files restored as
+            # root:root would be unreadable to the panel after the restart.
+            parent_stat = destination.parent.stat()
+            uid, gid = parent_stat.st_uid, parent_stat.st_gid
         else:
             mode = 0o644
-        atomic_write(destination, data, mode)
+        atomic_write(destination, data, mode, uid=uid, gid=gid)
 
 
 def rollback_files(snapshots, changed):
@@ -368,7 +381,10 @@ def rollback_files(snapshots, changed):
             if previous is None:
                 path.unlink(missing_ok=True)
             else:
-                atomic_write(path, previous[0], previous[1])
+                atomic_write(
+                    path, previous[0], previous[1],
+                    uid=previous[2], gid=previous[3],
+                )
         except Exception as exc:
             errors.append(f"{path}: {exc}")
     return errors
@@ -420,6 +436,11 @@ def restore_services(registry):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Validate the archive and current Docker prerequisites without restoring",
+    )
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise RuntimeError("Run as root")
@@ -428,6 +449,15 @@ def main():
     archive_path = args.archive.resolve(strict=True)
     archive, manifest, registry, docker_tar = safe_archive(archive_path)
     preflight(registry)
+
+    if args.check_only:
+        print("VCM BACKUP CHECK: SUCCESS")
+        print("Source version:", manifest.get("application_version"))
+        print("Registered exit servers:", len(registry))
+        print("Archive:", archive_path)
+        print("Restore executed: NO")
+        archive.close()
+        return
 
     if not BACKUP_SCRIPT.is_file():
         raise RuntimeError("Current-state safety backup script is missing")

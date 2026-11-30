@@ -23,10 +23,8 @@ for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command
 systemctl is-active --quiet docker.service || die "Docker is not running. Install and configure Amnezia first."
 docker inspect "$MAIN" >/dev/null 2>&1 || die "Container amnezia-awg2 not found. This installs VCM alongside an existing AmneziaWG server."
 log "Download VCM $VCM_VERSION"
-if ! curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VCM_VERSION.tar.gz" -o "$WORK/src.tgz"; then
-  log "Release tag v$VCM_VERSION is not published yet; using the validated main branch snapshot"
-  curl -fsSL "https://github.com/$REPO/archive/refs/heads/main.tar.gz" -o "$WORK/src.tgz"
-fi
+curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VCM_VERSION.tar.gz" -o "$WORK/src.tgz" ||
+  die "Release v$VCM_VERSION is unavailable. No unverified main branch fallback is permitted."
 mkdir "$WORK/src"
 tar -xzf "$WORK/src.tgz" --strip-components=1 -C "$WORK/src"
 SRC="$WORK/src"
@@ -103,7 +101,30 @@ docker exec "$MAIN" ip -o -4 addr show | grep -F '172.30.70.7/24' >/dev/null || 
 log "Back up existing VCM files"
 mkdir -p "$BACKUP" /var/backups/vcm-install
 chmod 0700 /var/backups/vcm-install "$BACKUP"
-for p in /opt/vpn-panel /etc/vpn-cascade /root/vpn-exits /etc/systemd/system/vpn-panel.service.d /etc/systemd/system/docker.service.d /etc/default/vpn-cascade; do
+for p in /opt/vpn-panel /etc/vpn-cascade /root/vpn-exits /etc/default/vpn-cascade; do
+ [[ -e "$p" ]] && cp -a --parents "$p" "$BACKUP/"
+done
+
+# Preserve panel state through systemd's /var/lib/vpn-panel symlink.
+# Dereference the link so the actual state files are included in rollback data.
+if [[ -d /var/lib/vpn-panel ]]; then
+ cp -aL --parents /var/lib/vpn-panel "$BACKUP/"
+fi
+
+# Preserve installed VPN/VCM unit files as well as their drop-ins.
+for p in /etc/systemd/system/vpn-*.service \
+         /etc/systemd/system/vpn-*.socket \
+         /etc/systemd/system/vcm-*.service \
+         /etc/systemd/system/vcm-*.socket; do
+ [[ -f "$p" ]] && cp -a --parents "$p" "$BACKUP/"
+done
+
+# Preserve existing VPN/VCM systemd drop-ins before installing new ones.
+for p in /etc/systemd/system/vpn-*.service.d \
+         /etc/systemd/system/vpn-*.socket.d \
+         /etc/systemd/system/vcm-*.service.d \
+         /etc/systemd/system/vcm-*.socket.d \
+         /etc/systemd/system/docker.service.d; do
  [[ -e "$p" ]] && cp -a --parents "$p" "$BACKUP/"
 done
 mkdir -p "$BACKUP/usr/local/sbin"
@@ -113,6 +134,10 @@ getent group vpn-import >/dev/null || groupadd --system vpn-import
 getent group vcm-backup >/dev/null || groupadd --system vcm-backup
 install -d -m 0755 /opt/vpn-panel /usr/local/sbin
 install -d -m 0700 /etc/vpn-cascade /root/vpn-exits
+
+# Persistent backup staging directories used by the panel and privileged API.
+install -d -o root -g vcm-backup -m 2770 /var/lib/vcm-upload
+install -d -o root -g vcm-backup -m 2750 /var/lib/vcm-transfer
 install -d -m 0750 /var/log/vpn-cascade-history
 touch /var/log/vpn-cascade-history/history.lock
 chmod 0660 /var/log/vpn-cascade-history/history.lock
@@ -129,11 +154,35 @@ cp -a "$SRC/." /opt/vpn-panel/
 find /opt/vpn-panel -type d \( -name .git -o -name __pycache__ \) -prune -exec rm -rf {} +
 find /opt/vpn-panel -type f -name '*.pyc' -delete
 for f in "$SRC"/core/scripts/*; do [[ -f "$f" ]] && install -m 0755 "$f" "/usr/local/sbin/$(basename "$f")"; done
-cp -a "$SRC/core/systemd/." /etc/systemd/system/
-[[ ! -d "$SRC/deploy/systemd" ]] || cp -a "$SRC/deploy/systemd/." /etc/systemd/system/
+# Install top-level core unit files only; overrides are installed into
+# their corresponding unit drop-in directories below.
+find "$SRC/core/systemd" -mindepth 1 -maxdepth 1 -type f \
+  -exec install -m 0644 {} /etc/systemd/system/ \;
+
+# Install core systemd overrides at /etc/systemd/system/<unit>.d/.
+if [[ -d "$SRC/core/systemd/overrides" ]]; then
+  while IFS= read -r -d '' dropin; do
+    relative="${dropin#"$SRC/core/systemd/overrides/"}"
+    target="/etc/systemd/system/$relative"
+    install -d -m 0755 "$(dirname "$target")"
+    install -m 0644 "$dropin" "$target"
+  done < <(find "$SRC/core/systemd/overrides" -type f -print0)
+fi
+
+# Install deployment units and their correctly named drop-in directories.
+[[ ! -d "$SRC/deploy/systemd" ]] ||
+  cp -a "$SRC/deploy/systemd/." /etc/systemd/system/
 python3 -m venv /opt/vpn-panel/venv
 /opt/vpn-panel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /opt/vpn-panel/requirements.txt
 chown -R root:root /opt/vpn-panel
+
+# Load the newly installed unit files before invoking the recovery unit.
+systemctl daemon-reload
+
+if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
+ die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
+fi
+systemctl start vpn-config-recovery.service || die "Configuration recovery service failed."
 
 printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-vpn-cascade.conf
 sysctl -w net.ipv4.ip_forward=1 >/dev/null
@@ -141,13 +190,6 @@ VCM_UPLINK_IFACE="$UPLINK" python3 /usr/local/sbin/vpn-guard.py /etc/vpn-cascade
 nft -c -f "$WORK/guard.nft"
 install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
 nft -f /etc/vpn-cascade/guard.nft
-
-if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
- die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
-fi
-systemctl start vpn-config-recovery.service || die "Configuration recovery service failed."
-
-systemctl daemon-reload
 systemctl enable vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket >/dev/null
 systemctl restart vpn-cascade-guard.service
 systemctl restart vpn-cascade.service
