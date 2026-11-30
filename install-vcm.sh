@@ -117,7 +117,7 @@ if [[ ! -e /etc/vpn-cascade/servers.json ]]; then printf '{}\n' > /etc/vpn-casca
 python3 -c 'import json; d=json.load(open("/etc/vpn-cascade/servers.json")); assert isinstance(d,dict)'
 chmod 0600 /etc/vpn-cascade/servers.json
 chown -R root:root /etc/vpn-cascade /root/vpn-exits
-printf 'VCM_UPLINK_IFACE=%s\\n' "$UPLINK" > /etc/default/vpn-cascade
+printf 'VCM_UPLINK_IFACE=%s\n' "$UPLINK" > /etc/default/vpn-cascade
 chmod 0644 /etc/default/vpn-cascade
 
 log "Install application and services"
