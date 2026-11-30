@@ -100,7 +100,7 @@ docker exec "$MAIN" ip -o -4 addr show | grep -F '172.30.70.7/24' >/dev/null || 
 log "Back up existing VCM files"
 mkdir -p "$BACKUP" /var/backups/vcm-install
 chmod 0700 /var/backups/vcm-install "$BACKUP"
-for p in /opt/vpn-panel /etc/vpn-cascade /root/vpn-exits /etc/systemd/system/vpn-panel.service.d /etc/systemd/system/docker.service.d; do
+for p in /opt/vpn-panel /etc/vpn-cascade /root/vpn-exits /etc/systemd/system/vpn-panel.service.d /etc/systemd/system/docker.service.d /etc/default/vpn-cascade; do
  [[ -e "$p" ]] && cp -a --parents "$p" "$BACKUP/"
 done
 mkdir -p "$BACKUP/usr/local/sbin"
@@ -117,6 +117,8 @@ if [[ ! -e /etc/vpn-cascade/servers.json ]]; then printf '{}\n' > /etc/vpn-casca
 python3 -c 'import json; d=json.load(open("/etc/vpn-cascade/servers.json")); assert isinstance(d,dict)'
 chmod 0600 /etc/vpn-cascade/servers.json
 chown -R root:root /etc/vpn-cascade /root/vpn-exits
+printf 'VCM_UPLINK_IFACE=%s\\n' "$UPLINK" > /etc/default/vpn-cascade
+chmod 0644 /etc/default/vpn-cascade
 
 log "Install application and services"
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
