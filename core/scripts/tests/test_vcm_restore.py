@@ -1,6 +1,9 @@
 import importlib.util
 import unittest
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 SCRIPT = Path(__file__).resolve().parents[1] / "vcm-restore.py"
 SPEC = importlib.util.spec_from_file_location("vcm_restore", SCRIPT)
