@@ -54,6 +54,44 @@ class RestoreValidationTests(unittest.TestCase):
         self.assertIsNone(VCM.destination_for("docker/containers.json"))
         self.assertIsNone(VCM.destination_for("host/network/routes.json"))
 
+    def test_atomic_write_preserves_requested_owner(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "state.json"
+            VCM.atomic_write(
+                target, b'{"mode":"AUTO"}', 0o600,
+                uid=os.getuid(), gid=os.getgid(),
+            )
+            stat = target.stat()
+            self.assertEqual(stat.st_uid, os.getuid())
+            self.assertEqual(stat.st_gid, os.getgid())
+            self.assertEqual(stat.st_mode & 0o777, 0o600)
+
+    def test_rollback_restores_original_owner_and_mode(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "state.json"
+            target.write_bytes(b'original')
+            target.chmod(0o640)
+            snapshots = {}
+            changed = []
+            VCM.snapshot_file(target, snapshots, changed)
+            VCM.atomic_write(
+                target, b'changed', 0o600,
+                uid=os.getuid(), gid=os.getgid(),
+            )
+            errors = VCM.rollback_files(snapshots, changed)
+            self.assertEqual(errors, [])
+            self.assertEqual(target.read_bytes(), b'original')
+            stat = target.stat()
+            self.assertEqual(stat.st_uid, os.getuid())
+            self.assertEqual(stat.st_gid, os.getgid())
+            self.assertEqual(stat.st_mode & 0o777, 0o640)
+
 
 if __name__ == "__main__":
     unittest.main()
