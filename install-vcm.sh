@@ -109,7 +109,7 @@ find /usr/local/sbin -maxdepth 1 -type f \( -name 'vpn-*' -o -name 'vcm-*' \) -e
 getent group vpn-import >/dev/null || groupadd --system vpn-import
 getent group vcm-backup >/dev/null || groupadd --system vcm-backup
 install -d -m 0755 /opt/vpn-panel /usr/local/sbin
-install -d -m 0700 /etc/vpn-cascade /root/vpn-exits /var/lib/vcm-upload /var/lib/vcm-transfer
+install -d -m 0700 /etc/vpn-cascade /root/vpn-exits
 install -d -m 0750 /var/log/vpn-cascade-history
 touch /var/log/vpn-cascade-history/history.lock
 chmod 0660 /var/log/vpn-cascade-history/history.lock
