@@ -17,6 +17,7 @@ SCRIPT = Path("/opt/vpn-panel/core/scripts/vcm-backup.py")
 SOURCE = Path("/var/backups/vcm")
 TRANSFER = Path("/var/lib/vcm-transfer")
 UPLOAD = Path("/var/lib/vcm-upload")
+RESTORE_SCRIPT = Path("/usr/local/sbin/vcm-restore.py")
 GROUP = "vcm-backup"
 
 def respond(conn, data):
@@ -81,7 +82,7 @@ def inspect_archive(filename, directory=TRANSFER):
             raise ValueError("Invalid VCM format")
 
         version = manifest.get("application_version")
-        if version not in {"1.2.0", "1.3.0"}:
+        if version not in {"1.2.0", "1.3.0", "1.3.1"}:
             raise ValueError("Unsupported VCM version")
 
         files = manifest.get("files")
@@ -161,6 +162,33 @@ def handle(data):
     if action == "inspect_upload":
         return inspect_archive(data.get("filename"), UPLOAD)
 
+    if action == "restore_upload":
+        filename = data.get("filename")
+        if not isinstance(filename, str) or not re.fullmatch(
+            r"vcm-backup-[0-9-]+\.vcm", filename
+        ):
+            return {"status": "ERROR", "message": "Invalid archive filename"}
+        path = UPLOAD / filename
+        try:
+            # Re-validate immediately before privileged execution.
+            checked = inspect_archive(filename, UPLOAD)
+            if checked.get("same_host") is not True:
+                raise ValueError("Восстановление разрешено только на исходном сервере")
+            result = subprocess.run(
+                ["/usr/bin/python3", str(RESTORE_SCRIPT), "--archive", str(path)],
+                capture_output=True, text=True, timeout=1800
+            )
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout or "Restore failed").strip().splitlines()[-1]
+                return {"status": "ERROR", "message": detail[:300]}
+            return {"status": "SUCCESS", "message": "Восстановление VPN Cascade успешно завершено. Сеть хоста, SSH и главный Amnezia не изменялись."}
+        except subprocess.TimeoutExpired:
+            return {"status": "ERROR", "message": "Превышено время восстановления. Проверьте сохранённый журнал и резервную копию отката."}
+        except Exception as exc:
+            return {"status": "ERROR", "message": str(exc)[:300]}
+        finally:
+            path.unlink(missing_ok=True)
+
     if action != "create":
         return {"status": "ERROR", "message": "Unsupported action"}
 
@@ -219,7 +247,7 @@ while True:
     conn, _ = server.accept()
 
     with conn:
-        conn.settimeout(600)
+        conn.settimeout(1900)
 
         try:
             with conn.makefile("rb") as stream:

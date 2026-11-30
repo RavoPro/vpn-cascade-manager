@@ -12,7 +12,7 @@ from flask import (
 )
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 256 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024
 STATUS = Path("/run/vpn-failover/status.json")
 CONTROL = Path("/var/lib/vpn-panel/control.json")
 CSRF_TOKEN = secrets.token_urlsafe(32)
@@ -194,7 +194,7 @@ def save_failover_settings():
 
 def vcm_request(data):
     with socket.socket(socket.AF_UNIX) as conn:
-        conn.settimeout(610)
+        conn.settimeout(1900)
         conn.connect("/run/vcm-backup.sock")
         conn.sendall(json.dumps(data).encode() + b"\n")
 
@@ -264,66 +264,81 @@ def vcm_backup_create():
 def vcm_backup_inspect():
     token = request.form.get("csrf_token", "")
 
-    if not secrets.compare_digest(
-        token.encode(), CSRF_TOKEN.encode()
-    ):
+    if not secrets.compare_digest(token.encode(), CSRF_TOKEN.encode()):
         abort(403)
 
     uploaded = request.files.get("archive")
-
     if not uploaded or not uploaded.filename:
-        return jsonify(status="ERROR",
-                       message="Файл не выбран"), 400
-
+        return jsonify(status="ERROR", message="Файл не выбран"), 400
     if not uploaded.filename.lower().endswith(".vcm"):
-        return jsonify(status="ERROR",
-                       message="Требуется файл .vcm"), 400
+        return jsonify(status="ERROR", message="Требуется файл .vcm"), 400
 
     filename = (
         "vcm-backup-"
         + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        + "-"
-        + str(secrets.randbelow(10**10)).zfill(10)
-        + ".vcm"
+        + "-" + str(secrets.randbelow(10**10)).zfill(10) + ".vcm"
     )
-
     path = VCM_UPLOAD / filename
+    temporary_path = None
 
     try:
-        fd, temporary = tempfile.mkstemp(
-            prefix=".upload-",
-            dir=str(VCM_UPLOAD)
-        )
-
+        # Remove abandoned verified uploads from previous browser sessions.
+        cutoff = datetime.now(timezone.utc).timestamp() - 3600
+        for stale in VCM_UPLOAD.glob("vcm-backup-*.vcm"):
+            try:
+                if stale.is_file() and not stale.is_symlink() and stale.stat().st_mtime < cutoff:
+                    stale.unlink()
+            except OSError:
+                pass
+        fd, temporary = tempfile.mkstemp(prefix=".upload-", dir=str(VCM_UPLOAD))
         os.close(fd)
         temporary_path = Path(temporary)
+        uploaded.save(str(temporary_path))
+        os.chmod(temporary_path, 0o600)
+        os.replace(temporary_path, path)
 
-        try:
-            uploaded.save(str(temporary_path))
-            os.replace(temporary_path, path)
+        result = vcm_request({"action": "inspect_upload", "filename": filename})
+        if result.get("status") != "SUCCESS":
+            path.unlink(missing_ok=True)
+            return jsonify(result), 400
 
-            result = vcm_request({
-                "action": "inspect_upload",
-                "filename": filename
-            })
-
-            if result.get("status") != "SUCCESS":
-                return jsonify(result), 400
-
-            return jsonify(result)
-
-        finally:
-            temporary_path.unlink(missing_ok=True)
+        # Keep the verified upload until the explicit restore request.
+        result["upload_id"] = filename
+        result["restore_executed"] = False
+        return jsonify(result)
 
     except Exception:
         app.logger.exception("VCM archive inspection failed")
+        path.unlink(missing_ok=True)
         return jsonify(
             status="ERROR",
             message="Не удалось проверить резервную копию"
         ), 500
-
     finally:
-        path.unlink(missing_ok=True)
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+@app.post("/settings/backup/restore")
+def vcm_backup_restore():
+    token = request.form.get("csrf_token", "")
+    if not secrets.compare_digest(token.encode(), CSRF_TOKEN.encode()):
+        abort(403)
+
+    if import_status().get("status") == "RUNNING":
+        return jsonify(status="ERROR", message="Дождитесь завершения текущей операции VPN"), 409
+
+    filename = request.form.get("upload_id", "")
+    if not re.fullmatch(r"vcm-backup-[0-9-]+\.vcm", filename):
+        return jsonify(status="ERROR", message="Некорректный идентификатор архива"), 400
+
+    try:
+        result = vcm_request({"action": "restore_upload", "filename": filename})
+        status = 200 if result.get("status") == "SUCCESS" else 400
+        return jsonify(result), status
+    except Exception:
+        app.logger.exception("VCM restore request failed")
+        return jsonify(status="ERROR", message="Не удалось выполнить восстановление"), 500
 
 
 @app.get("/settings/failover")
@@ -337,7 +352,7 @@ def failover_settings_page():
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="vpn-refresh" content="5">
+<!-- VCM restore: auto-refresh disabled -->
 <title>Настройки — VPN Cascade Manager</title>
 
 <style>
@@ -940,6 +955,8 @@ id="failover-defaults" disabled>
     const input = document.getElementById("vcm-archive");
     const button = document.getElementById("vcm-restore-button");
     const result = document.getElementById("vcm-inspect-result");
+    const csrf = form.querySelector('input[name="csrf_token"]').value;
+    let verifiedUploadId = null;
 
     button.addEventListener("click", function() {
         if (!button.disabled) input.click();
@@ -947,106 +964,137 @@ id="failover-defaults" disabled>
 
     input.addEventListener("change", function() {
         if (!input.files.length) return;
-
+        verifiedUploadId = null;
         const file = input.files[0];
-
         result.style.display = "block";
-
         if (!file.name.toLowerCase().endsWith(".vcm")) {
             result.textContent = "Допускаются только файлы .vcm";
             input.value = "";
             return;
         }
-
-        result.textContent =
-            "Выбран архив: " + file.name +
-            ". Выполняется проверка...";
-
+        result.textContent = "Архив " + file.name + ": загрузка и проверка...";
         form.requestSubmit();
     });
 
     form.addEventListener("submit", async function(event) {
         event.preventDefault();
-
         if (!input.files.length) return;
-
         const file = input.files[0];
-
         button.disabled = true;
         result.style.display = "block";
-        result.textContent =
-            "Архив " + file.name + ": загрузка и проверка...";
+        result.textContent = "Загрузка и проверка архива...";
 
         try {
             const response = await fetch(form.action, {
-                method: "POST",
-                body: new FormData(form),
-                credentials: "same-origin"
+                method: "POST", body: new FormData(form), credentials: "same-origin"
             });
-
             const data = await response.json();
-
             if (!response.ok || data.status !== "SUCCESS") {
-                throw new Error(
-                    data.message || "Проверка архива не пройдена"
-                );
+                throw new Error(data.message || "Проверка архива не пройдена");
             }
-
+            verifiedUploadId = data.upload_id;
             result.replaceChildren();
-
             const heading = document.createElement("h3");
-            heading.textContent =
-                "Проверка резервной копии успешна";
+            heading.textContent = "Проверка резервной копии успешна";
             result.appendChild(heading);
 
             const rows = [
-                ["Выбранный файл", file.name],
-                ["Версия VCM", data.version],
+                ["Файл", file.name], ["Версия VCM", data.version],
                 ["Исходный сервер", data.source_host],
                 ["Целевой сервер", data.target_host],
                 ["Совпадение серверов", data.same_host ? "Да" : "Нет"],
-                ["Проверено файлов", data.files],
-                ["VPN-серверов", data.servers],
-                ["Docker-контейнеров", data.containers],
+                ["VPN-серверов в архиве", data.servers],
+                ["Docker-контейнеров в снимке", data.containers],
                 ["Docker-образов", data.docker_images],
-                ["Размер Docker-архива",
-                    (data.docker_archive_bytes / 1048576).toFixed(2) + " MB"],
                 ["SHA-256", data.sha256]
             ];
-
             for (const [label, value] of rows) {
                 const line = document.createElement("p");
                 line.style.margin = "8px 0";
                 line.style.overflowWrap = "anywhere";
-
                 const strong = document.createElement("strong");
                 strong.textContent = label + ": ";
-
-                line.append(
-                    strong,
-                    document.createTextNode(String(value ?? "—"))
-                );
-
+                line.append(strong, document.createTextNode(String(value ?? "—")));
                 result.appendChild(line);
             }
 
-            const notice = document.createElement("p");
-            notice.style.color = "#facc15";
-            notice.textContent =
-                "Архив проверен. Восстановление конфигурации " +
-                "не выполнялось.";
-
-            result.appendChild(notice);
-
+            if (!data.same_host) {
+                const warning = document.createElement("p");
+                warning.style.color = "#facc15";
+                warning.textContent = "Восстановление разрешено только на исходном сервере.";
+                result.appendChild(warning);
+                verifiedUploadId = null;
+            } else {
+                const notice = document.createElement("p");
+                notice.style.color = "#facc15";
+                notice.textContent = "Проверка завершена. Сеть хоста, SSH и главный Amnezia не будут восстанавливаться.";
+                result.appendChild(notice);
+                const restoreButton = document.createElement("button");
+                restoreButton.type = "button";
+                restoreButton.className = "vcm-card-action vcm-card-restore";
+                restoreButton.style.cssText = `
+                    width:100%;
+                    min-height:80px;
+                    padding:20px 24px;
+                    background:linear-gradient(110deg,#3b3217,#332b14);
+                    border:1px solid #eab308;
+                    border-radius:12px;
+                    color:#fde68a;
+                    font-size:17px;
+                    font-weight:700;
+                    letter-spacing:.2px;
+                    box-shadow:0 0 16px rgba(234,179,8,.12);
+                    cursor:pointer;
+                `;
+                restoreButton.textContent = "Подтвердить восстановление";
+                restoreButton.addEventListener("click", async function() {
+                    if (!verifiedUploadId) return;
+                    const confirmed = window.confirm(
+                        "Восстановить VPN Cascade из выбранного архива? Текущая конфигурация будет сохранена для отката. На время восстановления возможен кратковременный перерыв VPN."
+                    );
+                    if (!confirmed) return;
+                    restoreButton.disabled = true;
+                    restoreButton.textContent = "Восстановление выполняется...";
+                    restoreButton.style.background = "linear-gradient(110deg,#064e3b,#065f46)";
+                    restoreButton.style.borderColor = "#16a34a";
+                    restoreButton.style.color = "#4ade80";
+                    button.disabled = true;
+                    notice.textContent = "Восстановление выполняется. Не закрывайте страницу...";
+                    try {
+                        const body = new FormData();
+                        body.append("csrf_token", csrf);
+                        body.append("upload_id", verifiedUploadId);
+                        const restoreResponse = await fetch("/settings/backup/restore", {
+                            method: "POST", body, credentials: "same-origin"
+                        });
+                        const restored = await restoreResponse.json();
+                        if (!restoreResponse.ok || restored.status !== "SUCCESS") {
+                            throw new Error(restored.message || "Восстановление завершилось ошибкой");
+                        }
+                        notice.textContent = restored.message || "Восстановление VPN Cascade успешно завершено.";
+                        notice.style.color = "#4ade80";
+                        verifiedUploadId = null;
+                        restoreButton.remove();
+                    } catch (error) {
+                        notice.textContent = error.message;
+                        notice.style.color = "#f87171";
+                        restoreButton.disabled = false;
+                        restoreButton.textContent = "Подтвердить восстановление";
+                        restoreButton.style.background = "linear-gradient(110deg,#3b3217,#332b14)";
+                        restoreButton.style.borderColor = "#eab308";
+                        restoreButton.style.color = "#fde68a";
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+                result.appendChild(restoreButton);
+            }
         } catch (error) {
             result.replaceChildren();
-
             const message = document.createElement("p");
             message.style.color = "#f87171";
             message.textContent = error.message;
-
             result.appendChild(message);
-
         } finally {
             button.disabled = false;
         }
