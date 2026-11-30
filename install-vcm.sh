@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 IFS=$'\n\t'
-VCM_VERSION="1.3.4"
+VCM_VERSION="1.3.5"
 REPO="RavoPro/vpn-cascade-manager"
 MAIN="amnezia-awg2"
 TRANSIT="vpn-transit"
@@ -124,6 +124,11 @@ if [[ -d /var/lib/vpn-panel ]]; then
  cp -aL --parents /var/lib/vpn-panel "$BACKUP/"
 fi
 
+# Preserve upload/transfer staging data before normalizing legacy systemd-managed paths.
+for p in /var/lib/vcm-upload /var/lib/vcm-transfer; do
+ [[ -e "$p" ]] && cp -aL --parents "$p" "$BACKUP/"
+done
+
 # Preserve installed VPN/VCM unit files as well as their drop-ins.
 for p in /etc/systemd/system/vpn-*.service \
          /etc/systemd/system/vpn-*.socket \
@@ -148,9 +153,9 @@ getent group vcm-backup >/dev/null || groupadd --system vcm-backup
 install -d -m 0755 /opt/vpn-panel /usr/local/sbin
 install -d -m 0700 /etc/vpn-cascade /root/vpn-exits
 
-# Persistent backup staging directories used by the panel and privileged API.
-install -d -o root -g vcm-backup -m 2770 /var/lib/vcm-upload
-install -d -o root -g vcm-backup -m 2750 /var/lib/vcm-transfer
+# Persistent staging directories are ordinary group-managed paths, not DynamicUser StateDirectory entries.
+normalize_vcm_state_dir vcm-upload 2770 0660
+normalize_vcm_state_dir vcm-transfer 2750 0640
 install -d -m 0750 /var/log/vpn-cascade-history
 touch /var/log/vpn-cascade-history/history.lock
 chmod 0660 /var/log/vpn-cascade-history/history.lock
@@ -160,6 +165,48 @@ chmod 0600 /etc/vpn-cascade/servers.json
 chown -R root:root /etc/vpn-cascade /root/vpn-exits
 printf 'VCM_UPLINK_IFACE=%s\nVCM_AWG_CLIENT_SUBNET=%s\n' "$UPLINK" "$AWG_SUBNET" > /etc/default/vpn-cascade
 chmod 0644 /etc/default/vpn-cascade
+
+# Stop consumers before changing their state paths or socket activation.
+systemctl stop vpn-panel.service || true
+systemctl stop vpn-import.socket vcm-backup.socket || true
+systemctl stop vpn-import.service vcm-backup.service || true
+
+normalize_vcm_state_dir() {
+  local name="$1" dir_mode="$2" file_mode="$3"
+  local path="/var/lib/$name" private="/var/lib/private/$name"
+  local resolved tmp
+
+  if [[ -L "$path" ]]; then
+    resolved="$(readlink -f -- "$path")" || die "Cannot resolve legacy state path: $path"
+    [[ "$resolved" == "$private" && -d "$resolved" ]] ||
+      die "Unexpected state-directory symlink: $path -> $resolved"
+
+    tmp="$(mktemp -d "/var/lib/.${name}.migration.XXXXXX")"
+    cp -a "$resolved/." "$tmp/"
+    chown -R root:vcm-backup "$tmp"
+    find "$tmp" -type d -exec chmod "$dir_mode" {} +
+    find "$tmp" -type f -exec chmod "$file_mode" {} +
+    diff -qr "$resolved" "$tmp" >/dev/null ||
+      die "State-directory migration verification failed: $name"
+
+    # Keep the original data in the installer backup for rollback.
+    mv "$resolved" "$BACKUP/${name}.private-original"
+    rm -- "$path"
+    mv "$tmp" "$path"
+  elif [[ -e "$path" ]]; then
+    [[ -d "$path" ]] || die "State path is not a directory: $path"
+    chown root:vcm-backup "$path"
+    find "$path" -type d -exec chown root:vcm-backup {} + -exec chmod "$dir_mode" {} +
+    find "$path" -type f -exec chown root:vcm-backup {} + -exec chmod "$file_mode" {} +
+  else
+    install -d -o root -g vcm-backup -m "$dir_mode" "$path"
+  fi
+
+  # Remove only an empty obsolete private directory; never delete user data.
+  if [[ -d "$private" ]] && [[ -z "$(find "$private" -mindepth 1 -print -quit)" ]]; then
+    rmdir "$private"
+  fi
+}
 
 log "Install application and services"
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
@@ -214,7 +261,12 @@ for n in json.load(open("/etc/vpn-cascade/servers.json")):
 PY
 )
 for n in "${EXITS[@]}"; do systemctl enable "vpn-exit@$n.service" >/dev/null; systemctl restart "vpn-exit@$n.service"; done
-systemctl restart vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket
+systemctl restart vpn-failover.service
+# Socket-activated helpers must be stopped before their sockets are reopened.
+systemctl stop vpn-import.socket vcm-backup.socket || true
+systemctl stop vpn-import.service vcm-backup.service || true
+systemctl start vpn-import.socket vcm-backup.socket
+systemctl restart vpn-panel.service
 
 for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket; do
  systemctl is-active --quiet "$u" || { systemctl --no-pager --full status "$u" || true; die "Service failed: $u"; }
