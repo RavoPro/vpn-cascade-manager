@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from datetime import datetime, timezone
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 NETWORK_PLAN = Path("/var/backups/vcm/network-plan.json")
 OUTPUT = Path("/var/backups/vcm/restore-plan.json")
