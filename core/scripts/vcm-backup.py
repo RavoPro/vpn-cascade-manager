@@ -119,7 +119,7 @@ def main():
         for original in sorted(installed_scripts.iterdir()):
             name = original.name
 
-            if not (name.startswith("vpn-") or name.startswith("vcm-")):
+            if not name.startswith(("vpn-", "vcm-", "vcm_")):
                 continue
 
             if (
