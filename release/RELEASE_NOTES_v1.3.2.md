@@ -5,7 +5,7 @@
 В проект добавлен единый сценарий `install-vcm.sh`. Одна команда выполняет первоначальную установку VCM на совместимый сервер с уже установленной AmneziaWG либо обновляет существующую установку.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/RavoPro/vpn-cascade-manager/v1.3.2/install-vcm.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/RavoPro/vpn-cascade-manager/main/install-vcm.sh | sudo bash
 ```
 
 ## Изменения
