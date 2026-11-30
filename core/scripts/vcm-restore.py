@@ -26,13 +26,14 @@ GUARD = Path("/etc/vpn-cascade/guard.nft")
 BACKUP_SCRIPT = Path("/usr/local/sbin/vcm-backup.py")
 
 
-def run(args, timeout=300, capture=True):
+def run(args, timeout=300, capture=True, env=None):
     result = subprocess.run(
         [str(x) for x in args],
         text=True,
         capture_output=capture,
         timeout=timeout,
         check=False,
+        env=env,
     )
     if result.returncode:
         detail = (result.stderr or result.stdout or "command failed").strip()
@@ -77,14 +78,17 @@ def validate_registry(data):
             ipaddress.ip_address(cfg[key])
         gateway = ipaddress.ip_address(cfg["gateway"])
         wan_ip = ipaddress.ip_address(cfg["wan_ip"])
-        endpoint = ipaddress.ip_address(cfg["endpoint_ip"])
-        source = ipaddress.ip_address(cfg["source"])
+        endpoint = ipaddress.IPv4Address(cfg["endpoint_ip"])
+        expected = ipaddress.IPv4Address(cfg["expected_ip"])
+        source = ipaddress.IPv4Address(cfg["source"])
         if gateway not in ipaddress.ip_network("172.30.70.0/24"):
             raise ValueError(f"Invalid transit gateway for {name}")
         if wan_ip not in ipaddress.ip_network("172.30.71.0/24"):
             raise ValueError(f"Invalid WAN address for {name}")
-        if not endpoint.is_global or not source.is_global:
-            raise ValueError(f"Non-public VPN address/endpoint for {name}")
+        if not endpoint.is_global or not expected.is_global:
+            raise ValueError(f"Non-public endpoint/expected egress IP for {name}")
+        if endpoint != expected:
+            raise ValueError(f"Endpoint and expected egress IP differ for {name}")
         table = cfg["route_table"]
         port = cfg["endpoint_port"]
         priority = cfg["priority"]
@@ -297,12 +301,15 @@ def destination_for(name):
         first = relative.split("/", 1)[0]
         if not first.startswith(("vpn-", "vcm-")):
             return None
-        if first.endswith(".service") or first.endswith(".socket") or first.endswith(".timer"):
+        if first.endswith((".service", ".socket", ".timer")):
             if "/" not in relative:
                 return Path("/etc/systemd/system") / relative
-            unit, rest = relative.split("/", 1)
-            if rest.startswith(unit + ".d/") and ".." not in PurePosixPath(rest).parts:
-                return Path("/etc/systemd/system") / relative
+        match = re.fullmatch(
+            r"((?:vpn|vcm)-[A-Za-z0-9@_.-]+\\.(?:service|socket|timer))\\.d/([A-Za-z0-9_.-]+)",
+            relative
+        )
+        if match:
+            return Path("/etc/systemd/system") / relative
         return None
     return None
 
@@ -398,6 +405,8 @@ def main():
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise RuntimeError("Run as root")
+    if args.archive.is_symlink():
+        raise ValueError("Backup archive must not be a symlink")
     archive_path = args.archive.resolve(strict=True)
     archive, manifest, registry, docker_tar = safe_archive(archive_path)
     preflight(registry)
@@ -417,10 +426,10 @@ def main():
     created = []
     services_stopped = False
     try:
+        services_stopped = True
         run(["systemctl", "stop", "vpn-failover.service"])
         for name in registry:
             run(["systemctl", "stop", f"vpn-exit@{name}.service"])
-        services_stopped = True
 
         # Docker images are loaded, but the main Amnezia container is never recreated.
         with tempfile.NamedTemporaryFile(prefix="vcm-images-", suffix=".tar", delete=False) as image_file:
@@ -448,7 +457,7 @@ def main():
         guard_text = run([
             "/usr/bin/python3", "/usr/local/sbin/vpn-guard.py",
             "/etc/vpn-cascade/servers.json"
-        ], timeout=30)
+        ], timeout=30, env=env)
         # Check generated policy before applying it.
         with tempfile.NamedTemporaryFile("w", prefix="vcm-guard-", delete=False) as guard_file:
             guard_file.write(guard_text)
