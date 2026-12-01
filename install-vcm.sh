@@ -334,6 +334,18 @@ for f in "$SRC"/core/scripts/* "$SRC"/core/systemd/*; do
  ;;
  esac
 done
+# Compare shipped network drop-ins against the pre-update backup.
+for root in "$SRC/core/systemd/overrides" "$SRC/deploy/systemd"; do
+ [[ -d "$root" ]] || continue
+ while IFS= read -r -d '' f; do
+  relative="${f#"$root/"}"
+  case "$relative" in
+   vpn-exit*|vpn-cascade*|vpn-guard*|vpn-failover*|docker.service.d/*)
+    cmp -s "$f" "$BACKUP/etc/systemd/system/$relative" || NETWORK_CHANGED=1
+    ;;
+  esac
+ done < <(find "$root" -type f -print0)
+done
 cmp -s "$WORK/guard.nft" /etc/vpn-cascade/guard.nft || NETWORK_CHANGED=1
 cmp -s /etc/default/vpn-cascade "$BACKUP/etc/default/vpn-cascade" || NETWORK_CHANGED=1
 if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service; then
