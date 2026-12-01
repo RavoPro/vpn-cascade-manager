@@ -295,7 +295,7 @@ for f in "$SRC"/core/scripts/* "$SRC"/core/systemd/*; do
  ;;
  esac
 done
-if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service vpn-cascade.service; then
+if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service || ! systemctl is-active --quiet vpn-cascade.service; then
  systemctl restart vpn-cascade-guard.service
  systemctl restart vpn-cascade.service
 fi
@@ -307,7 +307,9 @@ for n in json.load(open("/etc/vpn-cascade/servers.json")):
 PY
 )
 for n in "${EXITS[@]}"; do systemctl enable "vpn-exit@$n.service" >/dev/null; if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet "vpn-exit@$n.service"; then systemctl restart "vpn-exit@$n.service"; fi; done
-systemctl restart vpn-failover.service
+if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-failover.service; then
+ systemctl restart vpn-failover.service
+fi
 # Socket-activated helpers must be stopped before their sockets are reopened.
 systemctl stop vpn-import.socket vcm-backup.socket || true
 systemctl stop vpn-import.service vcm-backup.service || true
