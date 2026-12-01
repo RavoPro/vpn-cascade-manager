@@ -3,7 +3,6 @@
 import os
 import sys
 import json
-import time
 import fcntl
 import runpy
 import tempfile
@@ -186,32 +185,7 @@ def provision(name, priority, auto, text, plan=False,
                 name, env=env
             )
 
-            healthy = False
-
-            for attempt in range(5):
-                try:
-                    result = run(
-                        "docker", "exec", container,
-                        "curl", "-4", "--noproxy", "*",
-                        "--interface", config["source"],
-                        "--connect-timeout", "3",
-                        "--max-time", "5", "-fsS",
-                        "https://1.1.1.1/cdn-cgi/trace",
-                        timeout=10
-                    )
-
-                    if f'ip={config["expected_ip"]}' in result.splitlines():
-                        healthy = True
-                        break
-
-                except (RuntimeError, subprocess.TimeoutExpired):
-                    pass
-
-                time.sleep(2)
-
-            if not healthy:
-                raise RuntimeError("VPN health check failed")
-
+            # Remote availability is checked by vpn-failover after registration.
             atomic_write(GUARD, firewall.read_bytes())
 
             run("systemctl", "enable", service)
