@@ -224,6 +224,10 @@ PANEL_STOPPED=1
 systemctl stop vpn-panel.service || true
 systemctl stop vpn-import.socket vcm-backup.socket || true
 systemctl stop vpn-import.service vcm-backup.service || true
+for u in vpn-panel.service vpn-import.socket vcm-backup.socket vpn-import.service vcm-backup.service; do
+ if systemctl is-active --quiet "$u"; then die "Management unit still active: $u"; fi
+done
+[[ ! -e /etc/vpn-cascade/config-save.pending.json ]] || die "Pending configuration recovery appeared during preflight."
 
 normalize_vcm_state_dir() {
   local name="$1" dir_mode="$2" file_mode="$3"
@@ -319,9 +323,6 @@ printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-vpn-cascade.conf
 sysctl -w net.ipv4.ip_forward=1 >/dev/null
 VCM_UPLINK_IFACE="$UPLINK" python3 /usr/local/sbin/vpn-guard.py /etc/vpn-cascade/servers.json > "$WORK/guard.nft"
 nft -c -f "$WORK/guard.nft"
-install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
-nft -f /etc/vpn-cascade/guard.nft
-systemctl enable vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket >/dev/null
 # Avoid restarting healthy tunnel services when their installed definitions and scripts are unchanged.
 NETWORK_CHANGED=0
 for f in "$SRC"/core/scripts/* "$SRC"/core/systemd/*; do
@@ -333,6 +334,13 @@ for f in "$SRC"/core/scripts/* "$SRC"/core/systemd/*; do
  ;;
  esac
 done
+cmp -s "$WORK/guard.nft" /etc/vpn-cascade/guard.nft || NETWORK_CHANGED=1
+cmp -s /etc/default/vpn-cascade "$BACKUP/etc/default/vpn-cascade" || NETWORK_CHANGED=1
+if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service; then
+ install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
+ nft -f /etc/vpn-cascade/guard.nft
+fi
+systemctl enable vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket >/dev/null
 if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service || ! systemctl is-active --quiet vpn-cascade.service; then
  systemctl restart vpn-cascade-guard.service
  systemctl restart vpn-cascade.service
