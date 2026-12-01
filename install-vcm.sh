@@ -8,7 +8,16 @@ TRANSIT="vpn-transit"
 WAN="vpn-exit-wan"
 WORK="$(mktemp -d -t vcm-install.XXXXXXXX)"
 BACKUP="/var/backups/vcm-install/$(date -u +%Y%m%d-%H%M%S)"
-log(){ printf '\n[VCM] %s\n' "$*"; }
+STAGE=0
+TOTAL=5
+log(){
+ if (( STAGE > 0 )); then
+  printf '[VCM] Completed %s/%s (%s%%)\n' "$STAGE" "$TOTAL" "$((STAGE * 100 / TOTAL))"
+ fi
+ STAGE=$((STAGE + 1))
+ printf '\n[VCM] [%s/%s] %s\n' "$STAGE" "$TOTAL" "$*"
+}
+printf '\n=== VPN CASCADE MANAGER | v%s ===\n' "$VCM_VERSION"
 die(){ printf '\n[VCM ERROR] %s\n' "$*" >&2; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
 [[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
@@ -278,6 +287,13 @@ systemctl restart vpn-panel.service
 for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket; do
  systemctl is-active --quiet "$u" || { systemctl --no-pager --full status "$u" || true; die "Service failed: $u"; }
 done
+
+for attempt in $(seq 1 15); do
+ if curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8080/; then break; fi
+ sleep 1
+done
+curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:8080/ || die "Panel HTTP health check failed."
+printf '[VCM] Completed %s/%s (100%%)\n' "$TOTAL" "$TOTAL"
 
 printf '\nVPN CASCADE MANAGER %s INSTALLED/UPDATED\n' "$VCM_VERSION"
 printf 'Uplink: %s\nClient subnet: %s\nBackup: %s\n' "$UPLINK" "$AWG_SUBNET" "$BACKUP"
