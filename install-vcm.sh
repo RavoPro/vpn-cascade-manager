@@ -1,24 +1,90 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 IFS=$'\n\t'
-VCM_VERSION="1.3.5"
+VCM_VERSION="1.3.8"
 REPO="RavoPro/vpn-cascade-manager"
 MAIN="amnezia-awg2"
 TRANSIT="vpn-transit"
 WAN="vpn-exit-wan"
 WORK="$(mktemp -d -t vcm-install.XXXXXXXX)"
 BACKUP="/var/backups/vcm-install/$(date -u +%Y%m%d-%H%M%S)"
-log(){ printf '\n[VCM] %s\n' "$*"; }
+STAGE=0
+TOTAL=6
+GREEN='' CYAN='' RESET=''
+if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR:-}" ]]; then
+ GREEN=$'\e[32m'; CYAN=$'\e[36m'; RESET=$'\e[0m'
+fi
+run_progress(){
+ local pid rc=0 i=0 frames='|/-\'
+ if [[ ! -t 1 || "${TERM:-dumb}" == dumb ]]; then "$@"; return; fi
+ "$@" >"$WORK/progress.log" 2>&1 & pid=$!
+ while kill -0 "$pid" 2>/dev/null; do
+  printf '\r%s[%s] Working...%s' "$CYAN" "${frames:i++%4:1}" "$RESET"
+  sleep 0.2
+ done
+ wait "$pid" || rc=$?
+ printf '\r\033[K'
+ cat "$WORK/progress.log"
+ return "$rc"
+}
+log(){
+ if (( STAGE > 0 )); then
+  printf '[VCM] Completed %s/%s (%s%%)\n' "$STAGE" "$TOTAL" "$((STAGE * 100 / TOTAL))"
+ fi
+ STAGE=$((STAGE + 1))
+ printf '\n[VCM] [%s/%s] %s\n' "$STAGE" "$TOTAL" "$*"
+}
+printf '\n=== VPN CASCADE MANAGER | v%s ===\n' "$VCM_VERSION"
 die(){ printf '\n[VCM ERROR] %s\n' "$*" >&2; exit 1; }
-trap 'rm -rf "$WORK"' EXIT
+PANEL_STOPPED=0
+PANEL_REPLACED=0
+cleanup(){
+ local rc=$?
+ trap - EXIT
+ if (( rc != 0 && PANEL_STOPPED )); then
+  set +e
+  printf '\n[VCM] Attempting management service recovery.\n' >&2
+  if (( PANEL_REPLACED )) && [[ -f "$BACKUP/opt/vpn-panel/app.py" ]]; then
+   systemctl stop vpn-panel.service
+   if mv /opt/vpn-panel "$WORK/failed-panel" && cp -a "$BACKUP/opt/vpn-panel" /opt/vpn-panel; then
+    printf '[VCM] Previous panel files restored; checking compatibility.\n' >&2
+   else
+    printf '[VCM ERROR] Panel file restoration failed. Backup: %s\n' "$BACKUP" >&2
+   fi
+  fi
+  if systemctl daemon-reload &&
+     systemctl start vpn-import.socket vcm-backup.socket &&
+     systemctl start vpn-panel.service; then
+   for attempt in $(seq 1 15); do
+    curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8080/ && break
+    sleep 1
+   done
+   if curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:8080/; then
+    printf '[VCM] Panel HTTP recovered; update still failed.\n' >&2
+   else
+    printf '[VCM ERROR] Panel recovery not confirmed.\n' >&2
+   fi
+  else
+   printf '[VCM ERROR] Management service recovery failed.\n' >&2
+  fi
+  printf '[VCM] Backup retained: %s\n' "$BACKUP" >&2
+ fi
+ rm -rf "$WORK"
+ exit "$rc"
+}
+trap cleanup EXIT
 [[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
 [[ -r /etc/os-release ]] || die "Cannot identify OS."
 . /etc/os-release
 [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
 command -v apt-get >/dev/null || die "apt-get is required on Ubuntu."
+if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
+ die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
+fi
+
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq ca-certificates curl python3-venv iproute2 nftables util-linux
+run_progress apt-get update -qq
+run_progress apt-get install -y -qq ca-certificates curl python3-venv iproute2 nftables util-linux
 for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command -v "$c" >/dev/null || die "Missing command: $c"; done
 systemctl is-active --quiet docker.service || die "Docker is not running. Install and configure Amnezia first."
 docker inspect "$MAIN" >/dev/null 2>&1 || die "Container amnezia-awg2 not found. This installs VCM alongside an existing AmneziaWG server."
@@ -154,9 +220,14 @@ install -d -m 0755 /opt/vpn-panel /usr/local/sbin
 install -d -m 0700 /etc/vpn-cascade /root/vpn-exits
 
 # Stop consumers before changing their state paths or socket activation.
+PANEL_STOPPED=1
 systemctl stop vpn-panel.service || true
 systemctl stop vpn-import.socket vcm-backup.socket || true
 systemctl stop vpn-import.service vcm-backup.service || true
+for u in vpn-panel.service vpn-import.socket vcm-backup.socket vpn-import.service vcm-backup.service; do
+ if systemctl is-active --quiet "$u"; then die "Management unit still active: $u"; fi
+done
+[[ ! -e /etc/vpn-cascade/config-save.pending.json ]] || die "Pending configuration recovery appeared during preflight."
 
 normalize_vcm_state_dir() {
   local name="$1" dir_mode="$2" file_mode="$3"
@@ -215,6 +286,7 @@ chmod 0644 /etc/default/vpn-cascade
 
 
 log "Install application and services"
+PANEL_REPLACED=1
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 cp -a "$SRC/." /opt/vpn-panel/
 find /opt/vpn-panel -type d \( -name .git -o -name __pycache__ \) -prune -exec rm -rf {} +
@@ -239,26 +311,52 @@ fi
 [[ ! -d "$SRC/deploy/systemd" ]] ||
   cp -a "$SRC/deploy/systemd/." /etc/systemd/system/
 python3 -m venv /opt/vpn-panel/venv
-/opt/vpn-panel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /opt/vpn-panel/requirements.txt
+run_progress /opt/vpn-panel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /opt/vpn-panel/requirements.txt
 chown -R root:root /opt/vpn-panel
 
 # Load the newly installed unit files before invoking the recovery unit.
 systemctl daemon-reload
 
-if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
- die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
-fi
 systemctl start vpn-config-recovery.service || die "Configuration recovery service failed."
 
 printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-vpn-cascade.conf
 sysctl -w net.ipv4.ip_forward=1 >/dev/null
 VCM_UPLINK_IFACE="$UPLINK" python3 /usr/local/sbin/vpn-guard.py /etc/vpn-cascade/servers.json > "$WORK/guard.nft"
 nft -c -f "$WORK/guard.nft"
-install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
-nft -f /etc/vpn-cascade/guard.nft
+# Avoid restarting healthy tunnel services when their installed definitions and scripts are unchanged.
+NETWORK_CHANGED=0
+for f in "$SRC"/core/scripts/* "$SRC"/core/systemd/*; do
+ [[ -f "$f" ]] || continue
+ case "$(basename "$f")" in
+ vpn-exit*|vpn-cascade*|vpn-guard*|vpn-failover*)
+  if [[ "$f" == "$SRC/core/scripts/"* ]]; then previous="$BACKUP/usr/local/sbin/$(basename "$f")"; else previous="$BACKUP/etc/systemd/system/$(basename "$f")"; fi
+  cmp -s "$f" "$previous" || NETWORK_CHANGED=1
+ ;;
+ esac
+done
+# Compare shipped network drop-ins against the pre-update backup.
+for root in "$SRC/core/systemd/overrides" "$SRC/deploy/systemd"; do
+ [[ -d "$root" ]] || continue
+ while IFS= read -r -d '' f; do
+  relative="${f#"$root/"}"
+  case "$relative" in
+   vpn-exit*|vpn-cascade*|vpn-guard*|vpn-failover*|docker.service.d/*)
+    cmp -s "$f" "$BACKUP/etc/systemd/system/$relative" || NETWORK_CHANGED=1
+    ;;
+  esac
+ done < <(find "$root" -type f -print0)
+done
+cmp -s "$WORK/guard.nft" /etc/vpn-cascade/guard.nft || NETWORK_CHANGED=1
+cmp -s /etc/default/vpn-cascade "$BACKUP/etc/default/vpn-cascade" || NETWORK_CHANGED=1
+if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service; then
+ install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
+ nft -f /etc/vpn-cascade/guard.nft
+fi
 systemctl enable vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket >/dev/null
-systemctl restart vpn-cascade-guard.service
-systemctl restart vpn-cascade.service
+if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service || ! systemctl is-active --quiet vpn-cascade.service; then
+ systemctl restart vpn-cascade-guard.service
+ systemctl restart vpn-cascade.service
+fi
 
 mapfile -t EXITS < <(python3 - <<'PY'
 import json,re
@@ -266,8 +364,10 @@ for n in json.load(open("/etc/vpn-cascade/servers.json")):
  if re.fullmatch(r"adm[0-9]{2,3}",n) and n!="adm07": print(n)
 PY
 )
-for n in "${EXITS[@]}"; do systemctl enable "vpn-exit@$n.service" >/dev/null; systemctl restart "vpn-exit@$n.service"; done
-systemctl restart vpn-failover.service
+for n in "${EXITS[@]}"; do systemctl enable "vpn-exit@$n.service" >/dev/null; if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet "vpn-exit@$n.service"; then systemctl restart "vpn-exit@$n.service"; fi; done
+if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-failover.service; then
+ systemctl restart vpn-failover.service
+fi
 # Socket-activated helpers must be stopped before their sockets are reopened.
 systemctl stop vpn-import.socket vcm-backup.socket || true
 systemctl stop vpn-import.service vcm-backup.service || true
@@ -277,6 +377,14 @@ systemctl restart vpn-panel.service
 for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket; do
  systemctl is-active --quiet "$u" || { systemctl --no-pager --full status "$u" || true; die "Service failed: $u"; }
 done
+
+log "Verify panel HTTP availability"
+for attempt in $(seq 1 15); do
+ if curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8080/; then break; fi
+ sleep 1
+done
+curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:8080/ || die "Panel HTTP health check failed."
+printf '[VCM] Completed %s/%s (100%%)\n' "$TOTAL" "$TOTAL"
 
 printf '\nVPN CASCADE MANAGER %s INSTALLED/UPDATED\n' "$VCM_VERSION"
 printf 'Uplink: %s\nClient subnet: %s\nBackup: %s\n' "$UPLINK" "$AWG_SUBNET" "$BACKUP"
