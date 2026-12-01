@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 IFS=$'\n\t'
-VCM_VERSION="1.3.5"
+VCM_VERSION="1.3.8"
 REPO="RavoPro/vpn-cascade-manager"
 MAIN="amnezia-awg2"
 TRANSIT="vpn-transit"
@@ -16,6 +16,10 @@ trap 'rm -rf "$WORK"' EXIT
 . /etc/os-release
 [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
 command -v apt-get >/dev/null || die "apt-get is required on Ubuntu."
+if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
+ die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
+fi
+
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq ca-certificates curl python3-venv iproute2 nftables util-linux
@@ -245,9 +249,6 @@ chown -R root:root /opt/vpn-panel
 # Load the newly installed unit files before invoking the recovery unit.
 systemctl daemon-reload
 
-if [[ -e /etc/vpn-cascade/config-save.pending.json ]] && systemctl is-active --quiet docker.service; then
- die "Pending configuration recovery journal exists while Docker is running. Resolve recovery before updating."
-fi
 systemctl start vpn-config-recovery.service || die "Configuration recovery service failed."
 
 printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-vpn-cascade.conf
