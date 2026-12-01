@@ -284,8 +284,21 @@ nft -c -f "$WORK/guard.nft"
 install -o root -g root -m 0600 "$WORK/guard.nft" /etc/vpn-cascade/guard.nft
 nft -f /etc/vpn-cascade/guard.nft
 systemctl enable vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket >/dev/null
-systemctl restart vpn-cascade-guard.service
-systemctl restart vpn-cascade.service
+# Avoid restarting healthy tunnel services when their installed definitions and scripts are unchanged.
+NETWORK_CHANGED=0
+for f in "$SRC"/core/scripts/* "$SRC"/core/systemd/*; do
+ [[ -f "$f" ]] || continue
+ case "$(basename "$f")" in
+ vpn-exit*|vpn-cascade*|vpn-guard*|vpn-failover*)
+  if [[ "$f" == "$SRC/core/scripts/"* ]]; then previous="$BACKUP/usr/local/sbin/$(basename "$f")"; else previous="$BACKUP/etc/systemd/system/$(basename "$f")"; fi
+  cmp -s "$f" "$previous" || NETWORK_CHANGED=1
+ ;;
+ esac
+done
+if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet vpn-cascade-guard.service vpn-cascade.service; then
+ systemctl restart vpn-cascade-guard.service
+ systemctl restart vpn-cascade.service
+fi
 
 mapfile -t EXITS < <(python3 - <<'PY'
 import json,re
@@ -293,7 +306,7 @@ for n in json.load(open("/etc/vpn-cascade/servers.json")):
  if re.fullmatch(r"adm[0-9]{2,3}",n) and n!="adm07": print(n)
 PY
 )
-for n in "${EXITS[@]}"; do systemctl enable "vpn-exit@$n.service" >/dev/null; systemctl restart "vpn-exit@$n.service"; done
+for n in "${EXITS[@]}"; do systemctl enable "vpn-exit@$n.service" >/dev/null; if (( NETWORK_CHANGED )) || ! systemctl is-active --quiet "vpn-exit@$n.service"; then systemctl restart "vpn-exit@$n.service"; fi; done
 systemctl restart vpn-failover.service
 # Socket-activated helpers must be stopped before their sockets are reopened.
 systemctl stop vpn-import.socket vcm-backup.socket || true
