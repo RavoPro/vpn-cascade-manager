@@ -36,7 +36,43 @@ log(){
 }
 printf '\n=== VPN CASCADE MANAGER | v%s ===\n' "$VCM_VERSION"
 die(){ printf '\n[VCM ERROR] %s\n' "$*" >&2; exit 1; }
-trap 'rm -rf "$WORK"' EXIT
+PANEL_STOPPED=0
+PANEL_REPLACED=0
+cleanup(){
+ local rc=$?
+ trap - EXIT
+ if (( rc != 0 && PANEL_STOPPED )); then
+  set +e
+  printf '\n[VCM] Attempting management service recovery.\n' >&2
+  if (( PANEL_REPLACED )) && [[ -f "$BACKUP/opt/vpn-panel/app.py" ]]; then
+   systemctl stop vpn-panel.service
+   if mv /opt/vpn-panel "$WORK/failed-panel" && cp -a "$BACKUP/opt/vpn-panel" /opt/vpn-panel; then
+    printf '[VCM] Previous panel files restored; checking compatibility.\n' >&2
+   else
+    printf '[VCM ERROR] Panel file restoration failed. Backup: %s\n' "$BACKUP" >&2
+   fi
+  fi
+  if systemctl daemon-reload &&
+     systemctl start vpn-import.socket vcm-backup.socket &&
+     systemctl start vpn-panel.service; then
+   for attempt in $(seq 1 15); do
+    curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8080/ && break
+    sleep 1
+   done
+   if curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:8080/; then
+    printf '[VCM] Panel HTTP recovered; update still failed.\n' >&2
+   else
+    printf '[VCM ERROR] Panel recovery not confirmed.\n' >&2
+   fi
+  else
+   printf '[VCM ERROR] Management service recovery failed.\n' >&2
+  fi
+  printf '[VCM] Backup retained: %s\n' "$BACKUP" >&2
+ fi
+ rm -rf "$WORK"
+ exit "$rc"
+}
+trap cleanup EXIT
 [[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
 [[ -r /etc/os-release ]] || die "Cannot identify OS."
 . /etc/os-release
@@ -184,6 +220,7 @@ install -d -m 0755 /opt/vpn-panel /usr/local/sbin
 install -d -m 0700 /etc/vpn-cascade /root/vpn-exits
 
 # Stop consumers before changing their state paths or socket activation.
+PANEL_STOPPED=1
 systemctl stop vpn-panel.service || true
 systemctl stop vpn-import.socket vcm-backup.socket || true
 systemctl stop vpn-import.service vcm-backup.service || true
@@ -245,6 +282,7 @@ chmod 0644 /etc/default/vpn-cascade
 
 
 log "Install application and services"
+PANEL_REPLACED=1
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 cp -a "$SRC/." /opt/vpn-panel/
 find /opt/vpn-panel -type d \( -name .git -o -name __pycache__ \) -prune -exec rm -rf {} +
