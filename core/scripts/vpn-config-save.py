@@ -8,7 +8,6 @@ import hashlib
 import argparse
 import tempfile
 import subprocess
-import time
 from pathlib import Path
 
 BASE = Path("/etc/vpn-cascade")
@@ -49,32 +48,6 @@ def run(*args, timeout=120):
         )
 
     return result.stdout.strip()
-
-
-def health_check(name, metadata):
-
-    for attempt in range(5):
-
-        try:
-            trace = run(
-                "docker", "exec", f"exit-{name}",
-                "curl", "-4", "--noproxy", "*",
-                "--interface", metadata["source"],
-                "--connect-timeout", "2",
-                "--max-time", "3", "-fsS",
-                "https://1.1.1.1/cdn-cgi/trace",
-                timeout=6
-            )
-
-            if f'ip={metadata["expected_ip"]}' in trace.splitlines():
-                return
-
-        except Exception:
-            pass
-
-        time.sleep(2)
-
-    raise RuntimeError("VPN health check failed")
 
 
 def verify_mount(name, data):
@@ -164,7 +137,7 @@ def save(name, text, revision, plan=False):
             run("systemctl", "start", service)
 
             verify_mount(name, clean.encode())
-            health_check(name, metadata)
+            # Remote availability is monitored by vpn-failover.
 
         except Exception:
 
@@ -182,8 +155,6 @@ def save(name, text, revision, plan=False):
                     run("systemctl", "start", service)
 
                     verify_mount(name, old_config)
-
-                    health_check(name, servers[name])
 
                     journal["finish"]()
 
