@@ -2714,9 +2714,20 @@ h2{font-size:20px}
 }
 
 .dashboard-grid .value {
-    font-size:23px;
+    font-size:20px;
     overflow-wrap:anywhere;
-    margin-bottom:8px;
+    margin:12px 0 8px;
+}
+.dashboard-note {
+    font-size:13px;
+    color:#94a3b8;
+    min-height:18px;
+}
+.dashboard-grid .muted {
+    font-size:14px;
+}
+.dashboard-summary {
+    padding:20px;
 }
 
 .dashboard-summary {
@@ -2747,7 +2758,7 @@ h2{font-size:20px}
 }
 
 .dashboard-stat strong {
-    font-size:32px;
+    font-size:20px;
     font-weight:700;
     font-variant-numeric:tabular-nums;
 }
@@ -2946,24 +2957,28 @@ justify-content:space-between;gap:16px;flex-wrap:wrap">
 
 <div class="card">
 <div class="muted">Режим работы</div>
-<div class="value">{{ s.mode or 'UNKNOWN' }}{% if s.mode == 'AUTO' and s.get('rotation', {}).get('enabled') and not s.stale and not s.routing_error %} <span class="green" style="font-size:0.7em">+ ROTATION{% if s.get('rotation', {}).get('hours') %} <span style="white-space:nowrap">({{ s.rotation.hours }} ч.)</span>{% endif %}</span>{% endif %}</div>
+<div class="value">{{ {'AUTO':'Автоматический','MANUAL':'Ручной','OFF':'Отключён'}.get(s.mode, 'Неизвестно') }}</div>
+<div class="dashboard-note">{% if s.mode == 'AUTO' and s.get('rotation', {}).get('enabled') and not s.stale and not s.routing_error %}<span class="green">Ротация{% if s.rotation.get('hours') %} ({{ s.rotation.hours }} ч.){% endif %}</span>{% else %}&nbsp;{% endif %}</div>
 </div>
 
 <div class="card">
 <div class="muted">Активный сервер</div>
 <div class="value {{ 'green' if s.active_server and not s.stale and not s.routing_error else 'yellow' }}">
-{{ 'UNKNOWN' if s.stale or s.routing_error else (s.servers.get(s.active_server, {}).get('label', s.active_server) or 'BLOCKED') }}
+{{ 'Неизвестно' if s.stale or s.routing_error else (s.servers.get(s.active_server, {}).get('label', s.active_server) or 'Заблокирован') }}
 </div>
+<div class="dashboard-note">{% if s.active_server and not s.stale and not s.routing_error %}{% set active_status = s.servers.get(s.active_server, {}).get("status") %}<span class="{{ "green" if active_status == "ONLINE" else ("red" if active_status == "OFFLINE" else "yellow") }}">{{ {"ONLINE":"● Доступен","DEGRADED":"● Нестабилен","OFFLINE":"● Недоступен"}.get(active_status, "Статус неизвестен") }}</span>{% else %}&nbsp;{% endif %}</div>
 </div>
 
 <div class="card">
 <div class="muted">Интервал проверки</div>
 <div class="value">{{ s.interval or '—' }} сек.</div>
+<div class="dashboard-note">Проверка связи</div>
 </div>
 
 <div class="card">
 <div class="muted">Время восстановления</div>
 <div class="value">{{ s.recovery_time or '—' }} сек.</div>
+<div class="dashboard-note">Стабилизация связи</div>
 </div>
 
 </div>
@@ -2983,22 +2998,22 @@ justify-content:space-between;gap:16px;flex-wrap:wrap">
 
 <div class="dashboard-stat">
 <strong>{{ '—' if s.stale else servers|selectattr('auto')|list|length }}</strong>
-<span>В режиме AUTO</span>
+<span>В авторежиме</span>
 </div>
 
 <div class="dashboard-stat">
 <strong class="green">{{ '—' if s.stale else servers|selectattr('status','equalto','ONLINE')|list|length }}</strong>
-<span>ONLINE</span>
+<span>Доступные</span>
 </div>
 
 <div class="dashboard-stat">
 <strong class="yellow">{{ '—' if s.stale else servers|selectattr('status','equalto','DEGRADED')|list|length }}</strong>
-<span>DEGRADED</span>
+<span>Нестабильные</span>
 </div>
 
 <div class="dashboard-stat">
 <strong class="red">{{ '—' if s.stale else servers|selectattr('status','equalto','OFFLINE')|list|length }}</strong>
-<span>OFFLINE</span>
+<span>Недоступные</span>
 </div>
 
 </div>
