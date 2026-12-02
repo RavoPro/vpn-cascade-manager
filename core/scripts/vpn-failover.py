@@ -2,6 +2,7 @@
 
 import json
 from vpn_history import observe
+from vpn_rotation import base_order, tick, validate_settings
 import os
 import stat
 import time
@@ -223,6 +224,60 @@ def switch_exit(current, target):
     )
 
 
+ROTATION_SETTINGS = Path("/var/lib/vpn-panel/rotation-settings.json")
+ROTATION_STATE = Path("/var/lib/vpn-cascade-rotation.json")
+
+
+def rotation_order(mode):
+    order = base_order(SERVERS)
+    try:
+        fd = os.open(ROTATION_SETTINGS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                raise ValueError("Invalid rotation settings")
+            raw = f.read(4097)
+        if len(raw) > 4096:
+            raise ValueError("Rotation settings too large")
+        data = json.loads(raw)
+        settings = validate_settings(data["enabled"], data["hours"])
+    except FileNotFoundError:
+        settings = {"enabled": False, "hours": 2}
+    except Exception:
+        return None, {"enabled": False, "error": "Invalid rotation settings"}
+
+    signature = [order, settings]
+    try:
+        old = json.loads(ROTATION_STATE.read_text())
+        if old["signature"] != signature:
+            old = {}
+        offset = old.get("offset", 0)
+        deadline = old.get("deadline")
+        if type(offset) is not int or (deadline is not None and type(deadline) not in (int, float)):
+            raise ValueError("Invalid rotation state")
+    except Exception:
+        old = {}
+        offset, deadline = 0, None
+
+    rotated, offset, deadline = tick(
+        order, offset, deadline, time.time(), settings["hours"],
+        settings["enabled"], mode
+    )
+    state = {"signature": signature, "offset": offset, "deadline": deadline}
+    try:
+        if old != state:
+            tmp = ROTATION_STATE.with_suffix(".tmp")
+            with tmp.open("w") as f:
+                json.dump(state, f)
+                f.flush()
+                os.fsync(f.fileno())
+            tmp.replace(ROTATION_STATE)
+    except Exception:
+        return None, dict(settings, error="Cannot persist rotation state")
+    return rotated if settings["enabled"] and mode == "AUTO" else None, dict(
+        settings, next_at=deadline, order=rotated
+    )
+
+
 history_previous = None
 
 with ThreadPoolExecutor(max_workers=max(1, len(SERVERS))) as pool:
@@ -270,6 +325,7 @@ with ThreadPoolExecutor(max_workers=max(1, len(SERVERS))) as pool:
                 previous[name] = state
 
         mode, requested, control_error = read_control()
+        order, rotation = rotation_order(mode)
 
         active = None
         current = None
@@ -278,7 +334,7 @@ with ThreadPoolExecutor(max_workers=max(1, len(SERVERS))) as pool:
         try:
             current = get_active()
             if mode == "AUTO":
-                target = select_exit(current, states)
+                target = select_exit(current, states, order)
 
             elif mode == "MANUAL" and requested is not None:
                 state = states[requested]["status"]
@@ -305,6 +361,7 @@ with ThreadPoolExecutor(max_workers=max(1, len(SERVERS))) as pool:
             "control_error": control_error,
             "active_server": active,
             "routing_error": routing_error,
+            "rotation": rotation,
             "settings_revision": settings_revision,
             "settings_error": settings_error,
             "interval": INTERVAL,
