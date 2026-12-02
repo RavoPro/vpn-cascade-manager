@@ -223,7 +223,7 @@ def save_rotation_settings():
     finally:
         if os.path.exists(filename):
             os.unlink(filename)
-    return redirect(url_for("index"), code=303)
+    return redirect(url_for("routing_page"), code=303)
 
 
 def vcm_request(data):
@@ -1216,6 +1216,21 @@ h1 {
     margin:0 0 22px;
 }
 
+.rotation-form { display:flex; align-items:center; flex-wrap:wrap; gap:18px; }
+.rotation-toggle { display:flex; align-items:center; gap:10px; cursor:pointer; }
+.rotation-toggle input { appearance:none; width:42px; height:24px; border:1px solid #40516a; border-radius:20px; background:#1b293d; cursor:pointer; position:relative; margin:0; }
+.rotation-toggle input::before { content:""; position:absolute; width:16px; height:16px; border-radius:50%; background:#94a9c5; top:3px; left:3px; }
+.rotation-toggle input:checked { background:#153b2a; border-color:#22c55e; }
+.rotation-toggle input:checked::before { background:#4ade80; left:21px; }
+.rotation-hours { display:flex; align-items:center; gap:10px; }
+.rotation-hours input, .rotation-form button { background:#1b293d; border:1px solid #40516a; border-radius:9px; color:#e2e8f0; padding:10px 14px; font:inherit; }
+.rotation-hours input { width:90px; color-scheme:dark; }
+.rotation-form button { cursor:pointer; font-weight:bold; }
+.rotation-form button:hover { border-color:#22c55e; color:#4ade80; }
+.rotation-form :focus-visible { outline:2px solid #4ade80; outline-offset:3px; }
+.rotation-status { display:flex; flex-wrap:wrap; gap:12px; }
+.rotation-status p { flex:1 1 220px; margin:0; padding:12px 16px; background:#0b1120; border:1px solid #33465f; border-radius:9px; font-variant-numeric:tabular-nums; }
+
 .vpn-mode-buttons {
     display:grid;
     grid-template-columns:repeat(3,minmax(0,1fr));
@@ -1395,6 +1410,43 @@ h1 {
 <p class="subtitle">
 Управление режимом подключения и приоритетами VPN-серверов
 </p>
+
+{% set rotation = s.get('rotation', {}) %}
+<section class="card rotation-card">
+<h2>Смена каскада по времени</h2>
+<form class="rotation-form" method="post" action="{{ url_for('save_rotation_settings') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label class="rotation-toggle"><input type="checkbox" name="enabled" value="1" {{ 'checked' if rotation.get('enabled') else '' }}> Включить</label>
+<label class="rotation-hours">Интервал (часы) <input type="number" name="hours" min="1" max="168" step="1" required value="{{ rotation.get('hours', 2) }}"></label>
+<button type="submit">Сохранить</button>
+</form>
+<p class="muted">Работает только в AUTO. Failover и Kill Switch остаются активными.</p>
+<div class="rotation-status"><p id="rotation-countdown" class="muted">Следующая смена: —</p>
+<p id="rotation-next" class="muted">Следующий приоритет: —</p></div>
+<script>
+(() => {
+    let snapshot = {{ s|tojson }};
+    function render() {
+        const r = snapshot.rotation || {};
+        const active = !snapshot.stale && snapshot.mode === "AUTO" && r.enabled && r.next_at && !r.error;
+        const seconds = Math.max(0, Math.ceil((r.next_at || 0) - Date.now()/1000));
+        document.getElementById("rotation-countdown").textContent = "Следующая смена: " + (active ? [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(n => String(n).padStart(2,"0")).join(":") : "—");
+        const next = active && r.order && r.order.length > 1 ? r.order[1] : null;
+        document.getElementById("rotation-next").textContent = "Следующий приоритет: " + (next ? ((snapshot.servers || {})[next]?.label || next) : "—");
+    }
+    render();
+    setInterval(render, 1000);
+    setInterval(async () => {
+        try {
+            const response = await fetch("/api/status", {cache:"no-store"});
+            if (!response.ok) throw Error();
+            snapshot = await response.json();
+        } catch (_) { snapshot.stale = true; }
+        render();
+    }, 5000);
+})();
+</script>
+</section>
 
 <div class="card">
 <h2>Режим маршрутизации</h2>
@@ -3078,42 +3130,7 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 
 </form>
 
-{% set rotation = s.get('rotation', {}) %}
-<section style="margin-top:20px">
-<h3>Смена каскада по времени</h3>
-<form method="post" action="{{ url_for('save_rotation_settings') }}">
-<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-<label><input type="checkbox" name="enabled" value="1" {{ 'checked' if rotation.get('enabled') else '' }}> Включить</label>
-<label>Интервал (часы) <input type="number" name="hours" min="1" max="168" step="1" required value="{{ rotation.get('hours', 2) }}"></label>
-<button type="submit">Сохранить</button>
-</form>
-<p class="muted">Работает только в AUTO. Failover и Kill Switch остаются активными.</p>
-<p id="rotation-countdown" class="muted">Следующая смена: —</p>
-<p id="rotation-next" class="muted">Следующий приоритет: —</p>
-<script>
-(() => {
-    let snapshot = {{ s|tojson }};
-    function render() {
-        const r = snapshot.rotation || {};
-        const active = !snapshot.stale && snapshot.mode === "AUTO" && r.enabled && r.next_at && !r.error;
-        const seconds = Math.max(0, Math.ceil((r.next_at || 0) - Date.now()/1000));
-        document.getElementById("rotation-countdown").textContent = "Следующая смена: " + (active ? [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(n => String(n).padStart(2,"0")).join(":") : "—");
-        const next = active && r.order && r.order.length > 1 ? r.order[1] : null;
-        document.getElementById("rotation-next").textContent = "Следующий приоритет: " + (next ? ((snapshot.servers || {})[next]?.label || next) : "—");
-    }
-    render();
-    setInterval(render, 1000);
-    setInterval(async () => {
-        try {
-            const response = await fetch("/api/status", {cache:"no-store"});
-            if (!response.ok) throw Error();
-            snapshot = await response.json();
-        } catch (_) { snapshot.stale = true; }
-        render();
-    }, 5000);
-})();
-</script>
-</section>
+
 
 <p class="muted">
 Выбранный режим:
