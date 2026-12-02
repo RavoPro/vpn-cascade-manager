@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/vcm-hero.svg" alt="VPN Cascade Manager — abstract shield and cascading network illustration" width="100%">
+  <img src="assets/71683bb7-b9f8-4bed-ad10-c15b68ee3bbe.png" alt="VPN Cascade Manager — dashboard overview" width="100%">
 </p>
 
 # VPN Cascade Manager by Ravo
