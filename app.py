@@ -2946,7 +2946,7 @@ justify-content:space-between;gap:16px;flex-wrap:wrap">
 
 <div class="card">
 <div class="muted">Режим работы</div>
-<div class="value">{{ s.mode or 'UNKNOWN' }}</div>
+<div class="value">{{ s.mode or 'UNKNOWN' }}{% if s.mode == 'AUTO' and s.get('rotation', {}).get('enabled') and not s.stale and not s.routing_error %} <span class="green" style="font-size:0.7em;white-space:nowrap">+ ROTATION</span>{% endif %}</div>
 </div>
 
 <div class="card">
