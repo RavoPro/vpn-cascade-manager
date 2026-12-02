@@ -2248,6 +2248,7 @@ body {
 
 <div class="topline">
 <h1 class="page-title">Серверы</h1>
+<button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
 
 <div class="updated">
 <span>⟳</span>
@@ -2314,7 +2315,7 @@ placeholder="Название сервера">
 
 <div class="main-server-ip">
 <span>IP-адрес</span>
-<strong>{{ main_server_ip }}</strong>
+<strong data-private-ip="{{ main_server_ip }}">{{ main_server_ip }}</strong>
 </div>
 
 </section>
@@ -2382,7 +2383,7 @@ data-field="dot"></span>
 
 <div class="metric">
 <span>IP-адрес</span>
-<strong data-field="ip">{{ server.expected_ip }}</strong>
+<strong data-field="ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</strong>
 </div>
 
 <div class="metric">
@@ -2591,7 +2592,7 @@ aria-label="Редактировать {{ server.label or name }}">
                         '[data-field="' + key + '"]'
                     );
 
-                    if (el) el.textContent = value;
+                    if (el) { if (key === "ip" && window.updatePrivateIp) window.updatePrivateIp(el, value); else el.textContent = value; }
                 });
 
                 const auto = row.querySelector(
@@ -2651,7 +2652,36 @@ aria-label="Редактировать {{ server.label or name }}">
 
 
 <script src="/static/vpn-sidebar.js" defer></script>
-</body>
+<script>
+(function(){
+    const key = "vcm-ip-hidden";
+    let hidden = false;
+    try { hidden = localStorage.getItem(key) === "1"; } catch(e) {}
+    function render(){
+        document.querySelectorAll("[data-private-ip]").forEach(el => {
+            el.textContent = hidden ? "xxx.xxx.xxx.xxx" : el.dataset.privateIp;
+        });
+        document.querySelectorAll(".privacy-toggle").forEach(btn => {
+            btn.setAttribute("aria-pressed", String(hidden));
+            btn.querySelector("span").textContent = hidden ? "Показать IP" : "Скрыть IP";
+            btn.querySelector(".privacy-slash").style.display = hidden ? "" : "none";
+        });
+    }
+    window.toggleIpPrivacy = function(){
+        hidden = !hidden;
+        try { localStorage.setItem(key, hidden ? "1" : "0"); } catch(e) {}
+        render();
+    };
+    window.updatePrivateIp = function(el,value){
+        el.dataset.privateIp = value;
+        el.textContent = hidden ? "xxx.xxx.xxx.xxx" : value;
+    };
+    render();
+    window.addEventListener("storage", function(e){
+        if(e.key === key){ hidden = e.newValue === "1"; render(); }
+    });
+})();
+</script></body>
 </html>
 """,
         s=get_status(),
@@ -2980,10 +3010,11 @@ body.vpn-sidebar-page {
 justify-content:space-between;gap:16px;flex-wrap:wrap">
 
 <h1>VPN Cascade Manager</h1>
+<button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
 
 
 </div>
-<div class="muted">{{ main_server_name }} · {{ main_server_ip }}</div>
+<div class="muted">{{ main_server_name }} · <span data-private-ip="{{ main_server_ip }}">{{ main_server_ip }}</span></div>
 
 {% if s.stale or s.routing_error or s.error %}
 <p class="red">Внимание: данные устарели или обнаружена ошибка.</p>
@@ -3116,7 +3147,7 @@ aria-label="Изменить приоритет"
 </div>
 
 <div class="vpn-auto-details">
-<span class="vpn-auto-ip">{{ server.expected_ip }}</span>
+<span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
 <span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
@@ -3159,7 +3190,7 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 </span>
 
 <span class="vpn-auto-details">
-<span class="vpn-auto-ip">{{ server.expected_ip }}</span>
+<span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
 <span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
@@ -3209,7 +3240,36 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 
 
 <script src="/static/vpn-sidebar.js" defer></script>
-</body>
+<script>
+(function(){
+    const key = "vcm-ip-hidden";
+    let hidden = false;
+    try { hidden = localStorage.getItem(key) === "1"; } catch(e) {}
+    function render(){
+        document.querySelectorAll("[data-private-ip]").forEach(el => {
+            el.textContent = hidden ? "xxx.xxx.xxx.xxx" : el.dataset.privateIp;
+        });
+        document.querySelectorAll(".privacy-toggle").forEach(btn => {
+            btn.setAttribute("aria-pressed", String(hidden));
+            btn.querySelector("span").textContent = hidden ? "Показать IP" : "Скрыть IP";
+            btn.querySelector(".privacy-slash").style.display = hidden ? "" : "none";
+        });
+    }
+    window.toggleIpPrivacy = function(){
+        hidden = !hidden;
+        try { localStorage.setItem(key, hidden ? "1" : "0"); } catch(e) {}
+        render();
+    };
+    window.updatePrivateIp = function(el,value){
+        el.dataset.privateIp = value;
+        el.textContent = hidden ? "xxx.xxx.xxx.xxx" : value;
+    };
+    render();
+    window.addEventListener("storage", function(e){
+        if(e.key === key){ hidden = e.newValue === "1"; render(); }
+    });
+})();
+</script></body>
 </html>
 """, s=get_status(), csrf_token=CSRF_TOKEN, job=import_status(),
          main_server_name=load_main_server_name(),
