@@ -165,11 +165,12 @@ def get_active():
     return None
 
 
-def select_exit(active, states):
+def select_exit(active, states, order=None):
+    ranks = {name: i for i, name in enumerate(order)} if order is not None else {name: config['priority'] for name, config in SERVERS.items()}
     available = sorted(
         [name for name in SERVERS
          if states[name]["status"] == "ONLINE" and SERVERS[name]["auto"]],
-        key=lambda name: SERVERS[name]["priority"]
+        key=lambda name: ranks[name]
     )
 
     if active is None or not SERVERS[active]["auto"] or states[active]["status"] == "OFFLINE":
@@ -177,7 +178,7 @@ def select_exit(active, states):
 
     for name in available:
         if (
-            SERVERS[name]["priority"] < SERVERS[active]["priority"]
+            ranks[name] < ranks[active]
             and states[name]["stable_seconds"] >= RECOVERY_TIME
         ):
             return name
