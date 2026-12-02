@@ -1423,6 +1423,7 @@ h1 {
 
 <div class="topline">
 <h1>Маршрутизация</h1>
+<button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
 <div class="updated">
 ⟳ Обновлено: {{ s.checked_at[11:19] if s.get('checked_at') else '—' }}
 </div>
@@ -1522,7 +1523,7 @@ aria-label="Изменить приоритет"
 </div>
 
 <div class="vpn-auto-details">
-<span class="vpn-auto-ip">{{ server.expected_ip }}</span>
+<span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
 <span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
@@ -1557,7 +1558,7 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 <span class="vpn-route-display">{{ server.label or name }}</span>
 
 <span class="vpn-auto-details">
-<span class="vpn-auto-ip">{{ server.expected_ip }}</span>
+<span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
 <span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
@@ -1603,7 +1604,38 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 </div>
 
 <script src="/static/vpn-sidebar.js" defer></script>
-</body>
+<script>
+(function(){
+    const key = "vcm-ip-hidden";
+    let hidden = false;
+    try { hidden = localStorage.getItem(key) === "1"; } catch(e) {}
+    function render(){
+        document.querySelectorAll("[data-private-ip]").forEach(el => {
+            const value = hidden ? "xxx.xxx.xxx.xxx" : el.dataset.privateIp;
+            if (el.textContent !== value) el.textContent = value;
+        });
+        document.querySelectorAll(".privacy-toggle").forEach(btn => {
+            btn.setAttribute("aria-pressed", String(hidden));
+            btn.querySelector("span").textContent = hidden ? "Показать IP" : "Скрыть IP";
+            btn.querySelector(".privacy-slash").style.display = hidden ? "" : "none";
+        });
+    }
+    window.toggleIpPrivacy = function(){
+        hidden = !hidden;
+        try { localStorage.setItem(key, hidden ? "1" : "0"); } catch(e) {}
+        render();
+    };
+    window.updatePrivateIp = function(el,value){
+        el.dataset.privateIp = value;
+        el.textContent = hidden ? "xxx.xxx.xxx.xxx" : value;
+    };
+    render();
+    window.renderIpPrivacy = render;
+    window.addEventListener("storage", function(e){
+        if(e.key === key){ hidden = e.newValue === "1"; render(); }
+    });
+})();
+</script></body>
 </html>
 """, s=s, csrf_token=CSRF_TOKEN)
 
