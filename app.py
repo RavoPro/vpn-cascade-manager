@@ -55,6 +55,7 @@ def security_headers(response):
         html = response.get_data(as_text=True)
         if "</body>" in html:
             loader = Path("/opt/vpn-panel/loader.html").read_text()
+            loader = loader.replace("changes.forEach(update => update());", "changes.forEach(update => update()); window.renderIpPrivacy?.();")
             response.set_data(html.replace("</body>", loader + "</body>", 1))
     return response
 
@@ -2659,7 +2660,8 @@ aria-label="Редактировать {{ server.label or name }}">
     try { hidden = localStorage.getItem(key) === "1"; } catch(e) {}
     function render(){
         document.querySelectorAll("[data-private-ip]").forEach(el => {
-            el.textContent = hidden ? "xxx.xxx.xxx.xxx" : el.dataset.privateIp;
+            const value = hidden ? "xxx.xxx.xxx.xxx" : el.dataset.privateIp;
+            if (el.textContent !== value) el.textContent = value;
         });
         document.querySelectorAll(".privacy-toggle").forEach(btn => {
             btn.setAttribute("aria-pressed", String(hidden));
@@ -2677,6 +2679,7 @@ aria-label="Редактировать {{ server.label or name }}">
         el.textContent = hidden ? "xxx.xxx.xxx.xxx" : value;
     };
     render();
+    window.renderIpPrivacy = render;
     window.addEventListener("storage", function(e){
         if(e.key === key){ hidden = e.newValue === "1"; render(); }
     });
@@ -3247,7 +3250,8 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
     try { hidden = localStorage.getItem(key) === "1"; } catch(e) {}
     function render(){
         document.querySelectorAll("[data-private-ip]").forEach(el => {
-            el.textContent = hidden ? "xxx.xxx.xxx.xxx" : el.dataset.privateIp;
+            const value = hidden ? "xxx.xxx.xxx.xxx" : el.dataset.privateIp;
+            if (el.textContent !== value) el.textContent = value;
         });
         document.querySelectorAll(".privacy-toggle").forEach(btn => {
             btn.setAttribute("aria-pressed", String(hidden));
@@ -3265,6 +3269,7 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
         el.textContent = hidden ? "xxx.xxx.xxx.xxx" : value;
     };
     render();
+    window.renderIpPrivacy = render;
     window.addEventListener("storage", function(e){
         if(e.key === key){ hidden = e.newValue === "1"; render(); }
     });
