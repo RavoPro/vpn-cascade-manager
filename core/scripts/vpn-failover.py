@@ -228,7 +228,7 @@ ROTATION_SETTINGS = Path("/var/lib/vpn-panel/rotation-settings.json")
 ROTATION_STATE = Path("/var/lib/vpn-cascade-rotation.json")
 
 
-def rotation_order(mode):
+def rotation_order(mode, states, current):
     order = base_order(SERVERS)
     try:
         fd = os.open(ROTATION_SETTINGS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -258,10 +258,26 @@ def rotation_order(mode):
         old = {}
         offset, deadline = 0, None
 
+    now = time.time()
+    due = deadline is not None and now >= deadline
+    if due and settings['enabled'] and mode == 'AUTO' and current in order:
+        offset = order.index(current)
     rotated, offset, deadline = tick(
-        order, offset, deadline, time.time(), settings["hours"],
+        order, offset, deadline, now, settings["hours"],
         settings["enabled"], mode
     )
+    if due and settings["enabled"] and mode == "AUTO" and rotated:
+        # Advance to an eligible exit, not merely the next configured slot.
+        candidates = [
+            name for name in rotated if name != current
+            and states[name]["status"] == "ONLINE"
+            and (current is None or states[current]["status"] == "OFFLINE"
+                 or states[name]["stable_seconds"] >= RECOVERY_TIME)
+        ]
+        chosen = candidates[0] if candidates else current
+        if chosen in order:
+            offset = order.index(chosen)
+            rotated = order[offset:] + order[:offset]
     state = {"signature": signature, "offset": offset, "deadline": deadline}
     try:
         if old != state:
@@ -325,7 +341,7 @@ with ThreadPoolExecutor(max_workers=max(1, len(SERVERS))) as pool:
                 previous[name] = state
 
         mode, requested, control_error = read_control()
-        order, rotation = rotation_order(mode)
+        rotation = {}
 
         active = None
         current = None
@@ -333,6 +349,7 @@ with ThreadPoolExecutor(max_workers=max(1, len(SERVERS))) as pool:
 
         try:
             current = get_active()
+            order, rotation = rotation_order(mode, states, current)
             if mode == "AUTO":
                 target = select_exit(current, states, order)
 
@@ -350,6 +367,12 @@ with ThreadPoolExecutor(max_workers=max(1, len(SERVERS))) as pool:
                 target = None
             switch_exit(current, target)
             active = get_active()
+            # Status order previews the next available exit from the actual active exit.
+            if rotation.get('enabled') and mode == 'AUTO' and active in (order or []):
+                i = order.index(active)
+                following = order[i+1:] + order[:i]
+                rotation['order'] = [active] + [name for name in following
+                                               if states[name]['status'] == 'ONLINE']
 
         except Exception as exc:
             routing_error = str(exc)
