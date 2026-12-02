@@ -14,6 +14,26 @@ from flask import (
 )
 
 app = Flask(__name__)
+
+@app.template_filter("stable_duration")
+def stable_duration(value):
+    try:
+        seconds = max(0, int(value))
+    except (TypeError, ValueError, OverflowError):
+        return "—"
+    days, remainder = divmod(seconds, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    parts = []
+    if days:
+        parts.append(f"{days} д.")
+    if days or hours:
+        parts.append(f"{hours} ч.")
+    if days or hours or minutes:
+        parts.append(f"{minutes} мин.")
+    parts.append(f"{seconds} сек.")
+    return " ".join(parts)
+
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024
 STATUS = Path("/run/vpn-failover/status.json")
 CONTROL = Path("/var/lib/vpn-panel/control.json")
@@ -2382,7 +2402,7 @@ data-field="dot"></span>
 <div class="metric">
 <span>Стабильная работа</span>
 <strong data-field="stable">
-{{ server.stable_seconds }} сек.
+{{ server.stable_seconds|stable_duration }}
 </strong>
 </div>
 
@@ -2447,6 +2467,23 @@ aria-label="Редактировать {{ server.label or name }}">
 
 <script>
 (function () {
+
+    function formatStableDuration(value) {
+        if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
+        let seconds = Math.max(0, Math.trunc(Number(value)));
+        const days = Math.floor(seconds / 86400);
+        seconds %= 86400;
+        const hours = Math.floor(seconds / 3600);
+        seconds %= 3600;
+        const minutes = Math.floor(seconds / 60);
+        seconds %= 60;
+        const parts = [];
+        if (days) parts.push(days + " д.");
+        if (days || hours) parts.push(hours + " ч.");
+        if (days || hours || minutes) parts.push(minutes + " мин.");
+        parts.push(seconds + " сек.");
+        return parts.join(" ");
+    }
 
     async function refreshServerCards() {
 
@@ -2543,7 +2580,7 @@ aria-label="Редактировать {{ server.label or name }}">
                     priority: server.priority,
                     ip: server.expected_ip || "—",
                     failures: server.failures ?? "—",
-                    stable: (server.stable_seconds ?? "—") + " сек.",
+                    stable: formatStableDuration(server.stable_seconds),
                     route: unknown
                         ? "Не подтверждён"
                         : active ? "Активный" : "Резервный"
