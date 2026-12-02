@@ -2758,7 +2758,7 @@ h2{font-size:20px}
 }
 
 .dashboard-stat strong {
-    font-size:20px;
+    font-size:32px;
     font-weight:700;
     font-variant-numeric:tabular-nums;
 }
