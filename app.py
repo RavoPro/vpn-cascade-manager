@@ -194,6 +194,38 @@ def save_failover_settings():
 
 
 
+@app.post("/settings/rotation")
+def save_rotation_settings():
+    if not secrets.compare_digest(request.form.get("csrf_token", "").encode(), CSRF_TOKEN.encode()):
+        abort(403)
+    if import_status().get("status") == "RUNNING":
+        abort(409)
+    try:
+        hours = int(request.form.get("hours", ""))
+    except ValueError:
+        abort(400)
+    if not 1 <= hours <= 168:
+        abort(400)
+    data = {"enabled": request.form.get("enabled") == "1", "hours": hours}
+    target = CONTROL.parent / "rotation-settings.json"
+    fd, filename = tempfile.mkstemp(prefix=".rotation-", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(filename, target)
+        directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(filename):
+            os.unlink(filename)
+    return redirect(url_for("index"), code=303)
+
+
 def vcm_request(data):
     with socket.socket(socket.AF_UNIX) as conn:
         conn.settimeout(1900)
@@ -3046,6 +3078,42 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 
 </form>
 
+{% set rotation = s.get('rotation', {}) %}
+<section style="margin-top:20px">
+<h3>Смена каскада по времени</h3>
+<form method="post" action="{{ url_for('save_rotation_settings') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label><input type="checkbox" name="enabled" value="1" {{ 'checked' if rotation.get('enabled') else '' }}> Включить</label>
+<label>Интервал (часы) <input type="number" name="hours" min="1" max="168" step="1" required value="{{ rotation.get('hours', 2) }}"></label>
+<button type="submit">Сохранить</button>
+</form>
+<p class="muted">Работает только в AUTO. Failover и Kill Switch остаются активными.</p>
+<p id="rotation-countdown" class="muted">Следующая смена: —</p>
+<p id="rotation-next" class="muted">Следующий приоритет: —</p>
+<script>
+(() => {
+    let snapshot = {{ s|tojson }};
+    function render() {
+        const r = snapshot.rotation || {};
+        const active = !snapshot.stale && snapshot.mode === "AUTO" && r.enabled && r.next_at && !r.error;
+        const seconds = Math.max(0, Math.ceil((r.next_at || 0) - Date.now()/1000));
+        document.getElementById("rotation-countdown").textContent = "Следующая смена: " + (active ? [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(n => String(n).padStart(2,"0")).join(":") : "—");
+        const next = active && r.order && r.order.length > 1 ? r.order[1] : null;
+        document.getElementById("rotation-next").textContent = "Следующий приоритет: " + (next ? ((snapshot.servers || {})[next]?.label || next) : "—");
+    }
+    render();
+    setInterval(render, 1000);
+    setInterval(async () => {
+        try {
+            const response = await fetch("/api/status", {cache:"no-store"});
+            if (!response.ok) throw Error();
+            snapshot = await response.json();
+        } catch (_) { snapshot.stale = true; }
+        render();
+    }, 5000);
+})();
+</script>
+</section>
 
 <p class="muted">
 Выбранный режим:
