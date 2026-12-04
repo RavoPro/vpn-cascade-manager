@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 IFS=$'\n\t'
-VCM_VERSION="1.4.4"
+VCM_VERSION="1.4.6"
 REPO="RavoPro/vpn-cascade-manager"
 MAIN="amnezia-awg2"
 TRANSIT="vpn-transit"
