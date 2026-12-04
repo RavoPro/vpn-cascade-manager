@@ -287,8 +287,9 @@ normalize_vcm_state_dir() {
 # Persistent staging directories are ordinary group-managed paths, not DynamicUser StateDirectory entries.
 normalize_vcm_state_dir vcm-upload 2770 0660
 normalize_vcm_state_dir vcm-transfer 2750 0640
-install -d -m 0750 /var/log/vpn-cascade-history
+install -d -o root -g vcm-backup -m 2750 /var/log/vpn-cascade-history
 touch /var/log/vpn-cascade-history/history.lock
+chown root:vcm-backup /var/log/vpn-cascade-history/history.lock
 chmod 0660 /var/log/vpn-cascade-history/history.lock
 if [[ ! -e /etc/vpn-cascade/servers.json ]]; then printf '{}\n' > /etc/vpn-cascade/servers.json; fi
 python3 -c 'import json; d=json.load(open("/etc/vpn-cascade/servers.json")); assert isinstance(d,dict)'
