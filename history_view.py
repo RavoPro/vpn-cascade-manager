@@ -9,6 +9,18 @@ from flask import request, render_template_string, Response
 BASE = Path("/var/log/vpn-cascade-history")
 PAGE_SIZE = 50
 MSK = timezone(timedelta(hours=3))
+MAIN_SERVER_FILE = Path("/var/lib/vpn-panel/main-server.json")
+
+
+def main_server_name():
+    try:
+        data = json.loads(MAIN_SERVER_FILE.read_text(encoding="utf-8"))
+        name = data.get("name", "")
+        if isinstance(name, str) and 1 <= len(name) <= 40 and name.isprintable():
+            return name
+    except (OSError, ValueError, TypeError):
+        pass
+    return __import__("socket").gethostname().strip().upper() or "MAIN-SERVER"
 
 STATUSES = [
     "SUCCESS", "ERROR", "WARNING",
@@ -279,7 +291,7 @@ tr:hover td{background:#1e293b}
 
 
 <h1>История событий</h1>
-<div class="muted">adm07 · VPN Cascade Manager</div>
+<div class="muted">{{ main_server_name }} · VPN Cascade Manager</div>
 
 <div class="card">
 
@@ -384,4 +396,4 @@ href="{{ url_for('history', page=page+1, q=query, status=status) }}">
 </html>
 """, rows=rows, page=page, has_next=has_next,
      query=query, status=status, statuses=STATUSES,
-     error=error)
+     error=error, main_server_name=main_server_name())
