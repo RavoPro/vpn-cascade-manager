@@ -1592,7 +1592,7 @@ aria-label="Изменить приоритет"
 
 <div class="vpn-auto-details">
 <span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
-<span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
+<span class="vpn-sort-status {{ 'unknown' if s.stale else ('green' if server.status == 'ONLINE' else ('red' if server.status == 'OFFLINE' else ('degraded' if server.status == 'DEGRADED' else 'unknown'))) }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
 </div>
@@ -1627,7 +1627,7 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 
 <span class="vpn-auto-details">
 <span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
-<span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
+<span class="vpn-sort-status {{ 'unknown' if s.stale else ('green' if server.status == 'ONLINE' else ('red' if server.status == 'OFFLINE' else ('degraded' if server.status == 'DEGRADED' else 'unknown'))) }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
 </span>
@@ -3242,7 +3242,7 @@ aria-label="Изменить приоритет"
 
 <div class="vpn-auto-details">
 <span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
-<span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
+<span class="vpn-sort-status {{ 'unknown' if s.stale else ('green' if server.status == 'ONLINE' else ('red' if server.status == 'OFFLINE' else ('degraded' if server.status == 'DEGRADED' else 'unknown'))) }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
 </div>
@@ -3285,7 +3285,7 @@ aria-pressed="{{ 'true' if s.requested_server == name and not s.stale else 'fals
 
 <span class="vpn-auto-details">
 <span class="vpn-auto-ip" data-private-ip="{{ server.expected_ip }}">{{ server.expected_ip }}</span>
-<span class="vpn-sort-status {{ 'green' if server.status == 'ONLINE' and not s.stale else 'yellow' }}">
+<span class="vpn-sort-status {{ 'unknown' if s.stale else ('green' if server.status == 'ONLINE' else ('red' if server.status == 'OFFLINE' else ('degraded' if server.status == 'DEGRADED' else 'unknown'))) }}">
 ● {{ 'UNKNOWN' if s.stale else server.status }}
 </span>
 </span>
