@@ -447,7 +447,7 @@ def failover_settings_page():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/static/vcm-logo.svg?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- VCM restore: auto-refresh disabled -->
@@ -1215,7 +1215,7 @@ def routing_page():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/static/vcm-logo.svg?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="vpn-refresh" content="5">
@@ -1761,7 +1761,7 @@ def servers_page():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/static/vcm-logo.svg?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
@@ -2817,7 +2817,7 @@ def index():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/static/vcm-logo.svg?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="vpn-refresh" content="5">
@@ -3447,7 +3447,7 @@ def add_config():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/static/vcm-logo.svg?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% if job.status == 'RUNNING' %}
@@ -3717,7 +3717,7 @@ def edit_config(name):
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/static/vcm-logo.svg?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
@@ -4138,7 +4138,7 @@ def delete_config(name):
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/static/vcm-logo.svg?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
