@@ -261,7 +261,8 @@ tr:hover td{background:#1e293b}
 .time{white-space:nowrap;color:#94a9c5}
 .status{
     display:inline-block;padding:5px 9px;
-    border-radius:5px;font-size:12px;font-weight:bold
+    border-radius:5px;font-size:12px;font-weight:bold;
+    white-space:nowrap
 }
 .green{color:#4ade80;background:#153b2a}
 .red{color:#f87171;background:#44242c}
