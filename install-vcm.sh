@@ -27,6 +27,12 @@ run_progress(){
  cat "$WORK/progress.log"
  return "$rc"
 }
+# Optional machine-readable progress stream on stdout; SSH output remains unchanged.
+report_progress(){
+ if [[ "${VCM_WEB_PROGRESS:-0}" == 1 ]]; then
+  printf 'VCM_PROGRESS %s %s\n' "$1" "$2"
+ fi
+}
 log(){
  if (( STAGE > 0 )); then
   printf '[VCM] Completed %s/%s (%s%%)\n' "$STAGE" "$TOTAL" "$((STAGE * 100 / TOTAL))"
@@ -93,6 +99,7 @@ for c in curl tar python3 docker systemctl ip nft nsenter install cp; do command
 systemctl is-active --quiet docker.service || die "Docker is not running. Install and configure Amnezia first."
 docker inspect "$MAIN" >/dev/null 2>&1 || die "Container amnezia-awg2 not found. This installs VCM alongside an existing AmneziaWG server."
 log "Download VCM $VCM_VERSION"
+report_progress 10 download
 curl -fsSL "https://github.com/$REPO/archive/refs/tags/v$VCM_VERSION.tar.gz" -o "$WORK/src.tgz" ||
   die "Release v$VCM_VERSION is unavailable. No unverified main branch fallback is permitted."
 mkdir "$WORK/src"
@@ -101,6 +108,7 @@ SRC="$WORK/src"
 [[ -f "$SRC/app.py" && -d "$SRC/core/scripts" && -d "$SRC/core/systemd" ]] || die "Release archive has an unexpected layout."
 
 log "Check AmneziaWG"
+report_progress 40 preflight
 docker start "$MAIN" >/dev/null
 for n in $(seq 1 30); do docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 && break; sleep 1; done
 docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 || die "Amnezia awg0 interface is unavailable."
@@ -182,6 +190,7 @@ fi
 docker exec "$MAIN" ip -o -4 addr show | grep -F '172.30.70.7/24' >/dev/null || die "Transit address 172.30.70.7/24 not visible in Amnezia container."
 
 log "Back up existing VCM files"
+report_progress 40 backup
 mkdir -p "$BACKUP" /var/backups/vcm-install
 chmod 0700 /var/backups/vcm-install "$BACKUP"
 for p in /opt/vpn-panel /etc/vpn-cascade /root/vpn-exits /etc/default/vpn-cascade; do
@@ -290,6 +299,7 @@ chmod 0644 /etc/default/vpn-cascade
 
 
 log "Install application and services"
+report_progress 50 install
 PANEL_REPLACED=1
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 cp -a "$SRC/." /opt/vpn-panel/
@@ -386,12 +396,14 @@ for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-
 done
 
 log "Verify panel HTTP availability"
+report_progress 90 verify
 for attempt in $(seq 1 15); do
  if curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8080/; then break; fi
  sleep 1
 done
 curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:8080/ || die "Panel HTTP health check failed."
 printf '[VCM] Completed %s/%s (100%%)\n' "$TOTAL" "$TOTAL"
+report_progress 100 complete
 
 printf '\nVPN CASCADE MANAGER %s INSTALLED/UPDATED\n' "$VCM_VERSION"
 printf 'Uplink: %s\nClient subnet: %s\nBackup: %s\n' "$UPLINK" "$AWG_SUBNET" "$BACKUP"
