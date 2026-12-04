@@ -57,6 +57,7 @@
         if (!since) { since = Number(data.updated_at || 0); sessionStorage.setItem(key, String(since)); }
         button.disabled = true;
         show();
+        resetStyle();
         bar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
         percentText.textContent = bar.value + '%'; renderSteps(bar.value, data.state === 'success'); label.textContent = phases[data.phase] || 'Обновление';
         result.textContent = '';
@@ -71,14 +72,14 @@
         }
       } else if (since) {
         if (Date.now()/1000 - since > 3000) {
-          label.textContent = 'Результат не подтверждён. Проверьте службу через SSH.'; errorStyle(); sessionStorage.removeItem(key); since=0;
+          label.textContent = 'Результат не подтверждён. Проверьте службу через SSH.'; resetStyle(); spin.cancel(); heading.textContent = 'Статус обновления неизвестен'; close.hidden = false; sessionStorage.removeItem(key); since=0;
           return;
         }
-        show(); label.textContent = 'Ожидание запуска службы…';
+        show(); resetStyle(); label.textContent = 'Ожидание запуска службы…';
       } else { setTimeout(poll, 2000); return; }
     } catch (_) {
       if (!since) { setTimeout(poll, 2000); return; }
-      show(); label.textContent = 'Связь потеряна. Ожидаем панель…';
+      show(); resetStyle(); label.textContent = 'Связь потеряна. Ожидаем панель…';
     } finally { polling = false; }
     setTimeout(poll, 2000);
   }
