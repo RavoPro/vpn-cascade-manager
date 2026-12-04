@@ -1,0 +1,11 @@
+[Unit]
+Description=VCM stable release update
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0022
+ExecStart=/usr/bin/python3 /usr/local/sbin/vcm-update-worker.py
+TimeoutStartSec=45min
