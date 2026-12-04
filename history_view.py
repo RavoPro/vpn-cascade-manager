@@ -15,6 +15,10 @@ MAIN_SERVER_FILE = Path(os.environ.get("VCM_MAIN_SERVER_FILE", "/var/lib/vpn-pan
 
 
 def main_server_name():
+    configured = os.environ.get("VCM_SERVER_NAME", "").strip()
+    if isinstance(configured, str) and 1 <= len(configured) <= 40 and configured.isprintable():
+        return configured
+
     try:
         data = json.loads(MAIN_SERVER_FILE.read_text(encoding="utf-8"))
         name = data.get("name", "")
@@ -22,6 +26,7 @@ def main_server_name():
             return name
     except (OSError, ValueError, TypeError):
         pass
+
     return socket.gethostname().strip().upper() or "MAIN-SERVER"
 
 STATUSES = [
