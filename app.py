@@ -4,6 +4,7 @@ import re
 import os
 import ipaddress
 import urllib.request
+import urllib.error
 import secrets
 import tempfile
 from pathlib import Path
@@ -27,6 +28,33 @@ def installed_version():
 @app.context_processor
 def inject_version():
     return {'vcm_version': installed_version()}
+
+
+@app.get("/api/vcm/update/check")
+def vcm_update_check():
+    current = installed_version()
+    def version(value):
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", value):
+            return None
+        return tuple(map(int, value[1:].split(".")))
+    if version(current) is None:
+        return jsonify(message="Не удалось определить установленную версию. Проверьте VERSION через SSH."), 409
+    try:
+        req = urllib.request.Request(
+            "https://api.github.com/repos/RavoPro/vpn-cascade-manager/releases/latest",
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "VCM-update-check"})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            release = json.loads(response.read(262144))
+        latest = release.get("tag_name", "")
+        if not version(latest) or release.get("draft") or release.get("prerelease"):
+            raise ValueError("Invalid stable release")
+        return jsonify(current=current, latest=latest, available=version(latest) > version(current))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return jsonify(message="Опубликованный стабильный релиз не найден."), 404
+        return jsonify(message="GitHub недоступен. Повторите проверку позже."), 502
+    except (OSError, ValueError, TypeError):
+        return jsonify(message="Не удалось проверить обновления."), 502
 
 
 @app.template_filter("stable_duration")
