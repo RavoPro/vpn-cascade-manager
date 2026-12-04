@@ -27,7 +27,7 @@ def installed_version():
 
 @app.context_processor
 def inject_version():
-    return {'vcm_version': installed_version()}
+    return {'vcm_version': installed_version(), 'vcm_update_csrf': CSRF_TOKEN}
 
 
 @app.get("/api/vcm/update/check")
@@ -55,6 +55,32 @@ def vcm_update_check():
         return jsonify(message="GitHub недоступен. Повторите проверку позже."), 502
     except (OSError, ValueError, TypeError):
         return jsonify(message="Не удалось проверить обновления."), 502
+
+
+@app.post("/api/vcm/update/start")
+def vcm_update_start():
+    if not secrets.compare_digest(request.form.get("csrf_token", "").encode(), CSRF_TOKEN.encode()):
+        abort(403)
+    check = vcm_update_check()
+    if isinstance(check, tuple):
+        return check
+    if not check.get_json().get("available"):
+        return jsonify(message="Нет доступного обновления."), 409
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(3)
+            conn.connect("/run/vcm-update-trigger.sock")
+        return jsonify(message="Запрос на обновление передан."), 202
+    except OSError:
+        return jsonify(message="Служба обновления недоступна."), 503
+
+
+@app.get("/api/vcm/update/status")
+def vcm_update_status():
+    try:
+        return jsonify(json.loads(Path("/var/lib/vcm-update/status.json").read_text()))
+    except (OSError, ValueError):
+        return jsonify(state="idle", percent=0, phase="idle")
 
 
 @app.template_filter("stable_duration")
