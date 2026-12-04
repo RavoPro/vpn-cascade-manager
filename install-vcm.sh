@@ -74,6 +74,10 @@ cleanup(){
 }
 trap cleanup EXIT
 [[ "$EUID" -eq 0 ]] || die "Run as root using sudo."
+# Serialize SSH and future web-triggered installations.
+command -v flock >/dev/null || die "flock is required."
+exec 9>/run/lock/vcm-install.lock
+flock -n 9 || die "Another VCM installation is already running."
 [[ -r /etc/os-release ]] || die "Cannot identify OS."
 . /etc/os-release
 [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This installer currently supports Ubuntu 24.04 LTS only."
@@ -290,6 +294,8 @@ PANEL_REPLACED=1
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 cp -a "$SRC/." /opt/vpn-panel/
 printf '%s\n' "$VCM_VERSION" > /opt/vpn-panel/VERSION
+chown root:root /opt/vpn-panel/VERSION
+chmod 0644 /opt/vpn-panel/VERSION
 find /opt/vpn-panel -type d \( -name .git -o -name __pycache__ \) -prune -exec rm -rf {} +
 find /opt/vpn-panel -type f -name '*.pyc' -delete
 for f in "$SRC"/core/scripts/*; do [[ -f "$f" ]] && install -m 0755 "$f" "/usr/local/sbin/$(basename "$f")"; done
