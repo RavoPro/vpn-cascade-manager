@@ -5,6 +5,7 @@ After=network.target
 [Service]
 Type=simple
 DynamicUser=yes
+SupplementaryGroups=vcm-backup
 WorkingDirectory=/opt/vpn-panel
 ExecStart=/opt/vpn-panel/venv/bin/gunicorn --workers 1 --bind 127.0.0.1:8080 app:app
 Restart=always

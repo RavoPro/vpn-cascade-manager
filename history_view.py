@@ -1,14 +1,33 @@
 import json
 import fcntl
+import os
+import socket
 from pathlib import Path
 from itertools import islice
 from contextlib import ExitStack, closing
 from datetime import datetime, timezone, timedelta
 from flask import request, render_template_string, Response
 
-BASE = Path("/var/log/vpn-cascade-history")
+BASE = Path(os.environ.get("VCM_HISTORY_DIR", "/var/log/vpn-cascade-history"))
 PAGE_SIZE = 50
 MSK = timezone(timedelta(hours=3))
+MAIN_SERVER_FILE = Path(os.environ.get("VCM_MAIN_SERVER_FILE", "/var/lib/vpn-panel/main-server.json"))
+
+
+def main_server_name():
+    configured = os.environ.get("VCM_SERVER_NAME", "").strip()
+    if isinstance(configured, str) and 1 <= len(configured) <= 40 and configured.isprintable():
+        return configured
+
+    try:
+        data = json.loads(MAIN_SERVER_FILE.read_text(encoding="utf-8"))
+        name = data.get("name", "")
+        if isinstance(name, str) and 1 <= len(name) <= 40 and name.isprintable():
+            return name
+    except (OSError, ValueError, TypeError):
+        pass
+
+    return socket.gethostname().strip().upper() or "MAIN-SERVER"
 
 STATUSES = [
     "SUCCESS", "ERROR", "WARNING",
@@ -42,35 +61,28 @@ def iter_events():
 
         files = []
 
-        with open(BASE / "history.lock", "rb") as lock:
+        lock = stack.enter_context(open(BASE / "history.lock", "rb"))
+        fcntl.flock(lock, fcntl.LOCK_SH)
 
-            fcntl.flock(lock, fcntl.LOCK_SH)
+        for i in range(10):
+            path = BASE / (
+                "events.jsonl" if i == 0
+                else f"events.jsonl.{i}"
+            )
+            try:
+                f = stack.enter_context(open(path, "rb"))
+                size = f.seek(0, 2)
+                files.append((f, size))
+            except FileNotFoundError:
+                continue
 
-            for i in range(10):
-
-                path = BASE / (
-                    "events.jsonl" if i == 0
-                    else f"events.jsonl.{i}"
-                )
-
-                try:
-                    f = stack.enter_context(open(path, "rb"))
-                    size = f.seek(0, 2)
-                    files.append((f, size))
-
-                except FileNotFoundError:
-                    continue
-
+        # Keep the shared lock until all opened files have been consumed.
         for f, size in files:
-
             for line in reverse_lines(f, size):
-
                 try:
                     item = json.loads(line)
-
                     if isinstance(item, dict):
                         yield item
-
                 except (ValueError, UnicodeError):
                     continue
 
@@ -108,13 +120,13 @@ def history_export():
                 if not first:
                     yield ","
 
-                yield "\\n" + json.dumps(
+                yield "\n" + json.dumps(
                     item, ensure_ascii=False
                 )
 
                 first = False
 
-        yield "\\n]\\n"
+        yield "\n]\n"
 
     filename = datetime.now(MSK).strftime(
         "vpn-history-%Y-%m-%d_%H%M%S.json"
@@ -209,8 +221,6 @@ body{
 @media(max-width:850px) {
     .vpn-shell > main { padding:16px; }
 }
-main{min-width:0;width:100%;max-width:1450px;margin:0 auto;padding:30px 34px 55px}
-
 h1{font-size:26px;margin:22px 0 8px}
 a{color:#94a9c5;text-decoration:none}
 a:hover{color:#fff}
@@ -251,7 +261,8 @@ tr:hover td{background:#1e293b}
 .time{white-space:nowrap;color:#94a9c5}
 .status{
     display:inline-block;padding:5px 9px;
-    border-radius:5px;font-size:12px;font-weight:bold
+    border-radius:5px;font-size:12px;font-weight:bold;
+    white-space:nowrap
 }
 .green{color:#4ade80;background:#153b2a}
 .red{color:#f87171;background:#44242c}
@@ -263,6 +274,28 @@ tr:hover td{background:#1e293b}
 }
 .disabled{opacity:.3;pointer-events:none}
 .footer{margin-top:20px;font-size:12px;color:#94a9c5}
+
+@media(max-width:700px) {
+    .vpn-shell > main { padding:14px 12px 32px; }
+    h1 { font-size:22px; }
+    .card { padding:12px; }
+    .filters { align-items:stretch; }
+    .filters input { flex-basis:100%; min-width:0; }
+    .filters select, .filters button, .filters .button { flex:1 1 auto; text-align:center; }
+    .table-wrap { overflow:visible; }
+    table, tbody, tr, td { display:block; width:100%; }
+    thead { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    tbody tr { margin:0 0 12px; padding:6px 10px; border:1px solid #334155; border-radius:8px; background:#111827; }
+    tbody td { display:grid; grid-template-columns:minmax(94px, 34%) minmax(0, 1fr); gap:10px; padding:9px 2px; border-bottom:1px solid #263449; }
+    tbody td:last-child { border-bottom:0; }
+    tbody td::before { content:attr(data-label); color:#94a9c5; font-size:12px; }
+    tbody td[colspan="5"] { display:block; text-align:center; }
+    tbody td[colspan="5"]::before { content:none; }
+    .time { white-space:normal; }
+    .pagination { flex-wrap:wrap; }
+    .pagination .button { flex:1; text-align:center; }
+}
+
 </style>
 
 <link rel="stylesheet" href="/static/vpn-sidebar.css">
@@ -279,7 +312,7 @@ tr:hover td{background:#1e293b}
 
 
 <h1>История событий</h1>
-<div class="muted">adm07 · VPN Cascade Manager</div>
+<div class="muted">{{ main_server_name }} · VPN Cascade Manager</div>
 
 <div class="card">
 
@@ -329,10 +362,10 @@ href="{{ url_for('history_export', q=query, status=status) }}">
 <tbody>
 {% for item in rows %}
 <tr>
-<td class="time">{{ item.display_time }}</td>
-<td>{{ item.event }}</td>
-<td><strong>{{ item.server or '—' }}</strong></td>
-<td>
+<td class="time" data-label="Дата и время">{{ item.display_time }}</td>
+<td data-label="Событие">{{ item.event }}</td>
+<td data-label="Сервер"><strong>{{ item.server or '—' }}</strong></td>
+<td data-label="Статус">
 <span class="status
 {% if item.status in ('SUCCESS','ONLINE') %}green
 {% elif item.status in ('ERROR','OFFLINE','INVALID') %}red
@@ -341,7 +374,7 @@ href="{{ url_for('history_export', q=query, status=status) }}">
 {{ item.status }}
 </span>
 </td>
-<td class="muted">{{ item.message or '—' }}</td>
+<td class="muted" data-label="Подробности">{{ item.message or '—' }}</td>
 </tr>
 {% else %}
 <tr>
@@ -384,4 +417,4 @@ href="{{ url_for('history', page=page+1, q=query, status=status) }}">
 </html>
 """, rows=rows, page=page, has_next=has_next,
      query=query, status=status, statuses=STATUSES,
-     error=error)
+     error=error, main_server_name=main_server_name())
