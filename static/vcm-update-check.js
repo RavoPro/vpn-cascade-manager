@@ -4,14 +4,37 @@
   if (!button || !result) return;
   const panel = document.createElement('div');
   panel.hidden = true;
-  panel.style.cssText = 'width:100%;text-align:center;font-size:12px';
+  panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(10,18,32,.78);align-items:center;justify-content:center;padding:20px;box-sizing:border-box';
+  panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true'); panel.setAttribute('aria-label','Обновление VCM');
+  const card = document.createElement('div');
+  card.style.cssText = 'width:min(100%,460px);max-height:90vh;overflow:auto;background:#172338;color:#f1f5f9;border-radius:18px;padding:28px;box-sizing:border-box;box-shadow:0 20px 70px #0008;text-align:center';
+  const spinner = document.createElement('div');
+  spinner.style.cssText = 'width:48px;height:48px;border:4px solid #334155;border-top-color:#38bdf8;border-radius:50%;margin:0 auto 18px';
+  const spin = spinner.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:900,iterations:Infinity});
+  const heading = document.createElement('h2'); heading.textContent = 'Обновление VCM';
+  const steps = document.createElement('div'); steps.style.cssText='text-align:left;line-height:2;margin-top:18px';
+  const stages = [[10,'Загрузка релиза'],[20,'Проверка системы'],[40,'Резервное копирование'],[70,'Установка обновления'],[90,'Проверка панели'],[100,'Обновление завершено']];
+  const close = document.createElement('button'); close.textContent='Закрыть'; close.hidden=true;
+  const originalText = button.textContent;
+  let locked = [];
+  function show() {
+    panel.hidden=false; panel.style.display='flex'; button.textContent='Обновление…';
+    if (!locked.length) { locked=Array.from(document.body.children).filter(e=>e!==panel && !e.inert); locked.forEach(e=>e.inert=true); }
+  }
+  function hide() { panel.hidden=true; panel.style.display='none'; locked.forEach(e=>e.inert=false); locked=[]; button.textContent=originalText; button.disabled=false; }
+  close.addEventListener('click',hide);
+  function renderSteps(percent, success=false) {
+    steps.replaceChildren(...stages.map(([n,name])=>{const row=document.createElement('div');row.textContent=(success||percent>n?'✓ ':percent===n?'● ':'○ ')+name;row.style.color=success||percent>n?'#4ade80':percent===n?'#38bdf8':'#94a3b8';return row;}));
+  }
   const bar = document.createElement('progress');
   bar.max = 100; bar.value = 0;
-  bar.style.cssText = 'width:100%;accent-color:#22c55e';
+  bar.style.cssText = 'flex:1;min-width:0;height:14px;accent-color:#38bdf8';
   bar.setAttribute('aria-label', 'Прогресс обновления VCM');
   const label = document.createElement('div');
-  panel.append(bar, label);
-  result.after(panel);
+  const line=document.createElement('div');line.style.cssText='display:flex;align-items:center;gap:12px;margin-top:18px';
+  const percentText=document.createElement('span');percentText.textContent='0%';line.append(bar,percentText);
+  label.setAttribute('aria-live','polite');label.style.marginTop='12px';
+  card.append(spinner,heading,line,label,steps,close);panel.append(card);document.body.append(panel);panel.style.display='none';renderSteps(0);
   const phases = {prepare:'Подготовка', download:'Загрузка релиза', preflight:'Проверка системы', backup:'Резервное копирование', install:'Установка', verify:'Проверка панели', complete:'Обновление завершено', up_to_date:'Версия актуальна', failed:'Ошибка установки'};
   const key = 'vcm-update-since';
   let since = Number(sessionStorage.getItem(key) || 0);
@@ -31,29 +54,29 @@
       if (data.state === 'running' || (since && fresh && ['success','error'].includes(data.state))) {
         if (!since) { since = Number(data.updated_at || 0); sessionStorage.setItem(key, String(since)); }
         button.disabled = true;
-        panel.hidden = false;
+        show();
         bar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
-        label.textContent = bar.value + '% — ' + (phases[data.phase] || 'Обновление');
+        percentText.textContent = bar.value + '%'; renderSteps(bar.value, data.state === 'success'); label.textContent = phases[data.phase] || 'Обновление';
         result.textContent = '';
         if (data.state !== 'running') {
           sessionStorage.removeItem(key); since = 0;
-          button.disabled = false;
+          spin.cancel();
           if (data.state === 'success') {
-            result.textContent = 'Готово. Перезагрузка панели…';
+            label.textContent = 'Готово. Перезагрузка панели…';
             setTimeout(() => location.reload(), 1800);
-          } else result.textContent = 'Установка не завершена. Проверьте журнал службы через SSH.';
+          } else { label.textContent = data.message || data.error || 'Установка не завершена. Проверьте журнал службы через SSH.'; close.hidden=false; }
           return;
         }
       } else if (since) {
         if (Date.now()/1000 - since > 3000) {
-          result.textContent = 'Результат не подтверждён. Проверьте службу через SSH.';
+          label.textContent = 'Результат не подтверждён. Проверьте службу через SSH.'; close.hidden=false; spin.cancel(); sessionStorage.removeItem(key); since=0;
           return;
         }
-        result.textContent = 'Ожидание запуска службы…';
-      } else return;
+        show(); label.textContent = 'Ожидание запуска службы…';
+      } else { setTimeout(poll, 2000); return; }
     } catch (_) {
-      if (!since) return;
-      result.textContent = 'Связь потеряна. Ожидаем панель…';
+      if (!since) { setTimeout(poll, 2000); return; }
+      show(); label.textContent = 'Связь потеряна. Ожидаем панель…';
     } finally { polling = false; }
     setTimeout(poll, 2000);
   }
@@ -69,16 +92,16 @@
       const previous = await get('/api/vcm/update/status');
       since = Math.max(Number(previous.updated_at || 0) + 0.001, 1);
       sessionStorage.setItem(key, String(since));
-      panel.hidden = false; bar.value = 0; label.textContent = 'Ожидание запуска';
+      show(); spin.play(); close.hidden=true; bar.value = 0; percentText.textContent='0%'; renderSteps(0); label.textContent = 'Ожидание запуска';
       try {
         await get('/api/vcm/update/start', {method:'POST', body:new URLSearchParams({csrf_token:button.dataset.csrf})});
       } catch (error) {
-        result.textContent = 'Запуск не подтверждён: ' + error.message;
+        label.textContent = 'Запуск не подтверждён: ' + error.message;
       }
       poll();
     } catch (error) { result.textContent = error.message || 'Ошибка связи'; }
     finally { if (!since) button.disabled = false; }
   });
-  if (since) { button.disabled = true; panel.hidden = false; }
+  if (since) { button.disabled = true; show(); }
   poll();
 })();
