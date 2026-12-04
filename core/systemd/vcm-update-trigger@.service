@@ -1,0 +1,9 @@
+[Unit]
+Description=VCM update request
+
+[Service]
+Type=oneshot
+User=root
+StandardInput=socket
+StandardOutput=journal
+ExecStart=/usr/bin/systemctl start --no-block vcm-update.service
