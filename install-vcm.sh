@@ -108,7 +108,7 @@ SRC="$WORK/src"
 [[ -f "$SRC/app.py" && -d "$SRC/core/scripts" && -d "$SRC/core/systemd" ]] || die "Release archive has an unexpected layout."
 
 log "Check AmneziaWG"
-report_progress 40 preflight
+report_progress 20 preflight
 docker start "$MAIN" >/dev/null
 for n in $(seq 1 30); do docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 && break; sleep 1; done
 docker exec "$MAIN" ip link show awg0 >/dev/null 2>&1 || die "Amnezia awg0 interface is unavailable."
@@ -299,7 +299,7 @@ chmod 0644 /etc/default/vpn-cascade
 
 
 log "Install application and services"
-report_progress 50 install
+report_progress 70 install
 PANEL_REPLACED=1
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 cp -a "$SRC/." /opt/vpn-panel/
