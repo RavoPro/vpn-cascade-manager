@@ -289,6 +289,7 @@ log "Install application and services"
 PANEL_REPLACED=1
 find /opt/vpn-panel -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 cp -a "$SRC/." /opt/vpn-panel/
+printf '%s\n' "$VCM_VERSION" > /opt/vpn-panel/VERSION
 find /opt/vpn-panel -type d \( -name .git -o -name __pycache__ \) -prune -exec rm -rf {} +
 find /opt/vpn-panel -type f -name '*.pyc' -delete
 for f in "$SRC"/core/scripts/*; do [[ -f "$f" ]] && install -m 0755 "$f" "/usr/local/sbin/$(basename "$f")"; done

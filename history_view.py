@@ -188,9 +188,10 @@ def history_page():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>История событий — VPN Cascade Manager</title>
+<title>История событий — VCM</title>
 
 <style>
 *{box-sizing:border-box}

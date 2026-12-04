@@ -1,7 +1,8 @@
 <aside class="vpn-sidebar">
 
     <div class="vpn-sidebar-brand">
-        VPN Cascade Manager
+        <img class="vpn-brand-logo" src="{{ url_for('static', filename='vcm-logo.svg') }}" alt="VCM" width="72" height="72">
+        <span class="vpn-brand-version">{{ vcm_version }}</span>
     </div>
 
     <div id="vpn-sidebar-health"

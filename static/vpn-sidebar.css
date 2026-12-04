@@ -22,6 +22,8 @@
 
 .vpn-sidebar-brand {
     display: flex;
+    flex-direction: column;
+    gap: 8px;
     align-items: center;
     font-size: 19px;
     font-weight: 700;
@@ -30,6 +32,9 @@
     padding: 4px 10px 20px;
     white-space: nowrap;
 }
+
+.vpn-brand-logo { display: block; width: 72px; height: 72px; }
+.vpn-brand-version { font-size: 12px; font-weight: 500; color: #a8b5c8; }
 
 .vpn-sidebar-health {
     font-size: 13px;

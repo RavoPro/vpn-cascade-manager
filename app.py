@@ -15,6 +15,20 @@ from flask import (
 
 app = Flask(__name__)
 
+
+def installed_version():
+    try:
+        value = Path(__file__).with_name('VERSION').read_text(encoding='utf-8').strip()
+    except OSError:
+        return 'Версия неизвестна'
+    return f'v{value}' if re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?', value) else 'Версия неизвестна'
+
+
+@app.context_processor
+def inject_version():
+    return {'vcm_version': installed_version()}
+
+
 @app.template_filter("stable_duration")
 def stable_duration(value):
     try:
@@ -405,10 +419,11 @@ def failover_settings_page():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- VCM restore: auto-refresh disabled -->
-<title>Настройки — VPN Cascade Manager</title>
+<title>Настройки — VCM</title>
 
 <style>
 * { box-sizing:border-box; }
@@ -1174,10 +1189,11 @@ def routing_page():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="vpn-refresh" content="5">
-<title>Маршрутизация — VPN Cascade Manager</title>
+<title>Маршрутизация — VCM</title>
 
 <style>
 * { box-sizing:border-box; }
@@ -1721,10 +1737,11 @@ def servers_page():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<title>Серверы — VPN Cascade Manager</title>
+<title>Серверы — VCM</title>
 
 <style>
 * {
@@ -2787,10 +2804,11 @@ def index():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="vpn-refresh" content="5">
-<title>VPN Cascade Manager</title>
+<title>VCM</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0b1120;color:#e2e8f0;font:15px Arial,sans-serif;margin:0;padding:30px}
@@ -3416,6 +3434,7 @@ def add_config():
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% if job.status == 'RUNNING' %}
@@ -3685,6 +3704,7 @@ def edit_config(name):
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
@@ -4105,6 +4125,7 @@ def delete_config(name):
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
