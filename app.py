@@ -1437,7 +1437,7 @@ h1 {
 
 <div class="topline">
 <h1>Маршрутизация</h1>
-<button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
+
 
 </div>
 
@@ -2294,7 +2294,7 @@ body {
 
 <div class="topline">
 <h1 class="page-title">Серверы</h1>
-<button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
+
 
 
 </div>
@@ -3048,7 +3048,7 @@ body.vpn-sidebar-page {
 justify-content:space-between;gap:16px;flex-wrap:wrap">
 
 <h1>VPN Cascade Manager</h1>
-<button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
+
 
 
 </div>
