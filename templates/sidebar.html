@@ -3,7 +3,7 @@
     <div class="vpn-sidebar-brand">
         <img class="vpn-brand-logo" src="{{ url_for('static', filename='vcm-logo.svg') }}" alt="VCM" width="72" height="72">
         <span class="vpn-brand-version">{{ vcm_version }}</span>
-        <button type="button" id="vcm-update-check" style="background:#16803d;color:white;border:0;border-radius:8px;padding:9px 12px;cursor:pointer">Обновить VCM</button>
+        <button type="button" id="vcm-update-check" data-csrf="{{ vcm_update_csrf }}" style="background:#16803d;color:white;border:0;border-radius:8px;padding:9px 12px;cursor:pointer">Обновить VCM</button>
         <small id="vcm-update-result" role="status" style="color:#cbd5e1;text-align:center"></small>
         <script src="{{ url_for('static', filename='vcm-update-check.js') }}" defer></script>
     </div>
