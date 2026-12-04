@@ -1,0 +1,13 @@
+[Unit]
+Description=VCM update trigger
+
+[Socket]
+ListenStream=/run/vcm-update-trigger.sock
+SocketUser=root
+SocketGroup=vcm-backup
+SocketMode=0660
+Accept=yes
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
