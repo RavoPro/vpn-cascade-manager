@@ -23,8 +23,8 @@
   }
   function hide() { panel.hidden=true; panel.style.display='none'; locked.forEach(e=>e.inert=false); locked=[]; button.textContent=originalText; button.disabled=false; }
   close.addEventListener('click',hide);
-  function errorStyle(){spin.cancel();spinner.style.borderColor='#ef4444';label.style.color='#f87171';close.hidden=false;}
-  function resetStyle(){spinner.style.borderColor='#334155';spinner.style.borderTopColor='#38bdf8';label.style.color='';close.hidden=true;spin.play();}
+  function errorStyle(){spin.cancel();spinner.style.borderColor='#ef4444';spinner.textContent='×';spinner.style.display='grid';spinner.style.placeItems='center';spinner.style.color='#ef4444';spinner.style.fontSize='32px';spinner.style.lineHeight='1';heading.textContent='Ошибка обновления VCM';panel.setAttribute('aria-label',heading.textContent);label.style.color='#f87171';close.hidden=false;}
+  function resetStyle(){spinner.textContent='';heading.textContent='Обновление VCM';panel.setAttribute('aria-label',heading.textContent);spinner.style.borderColor='#334155';spinner.style.borderTopColor='#38bdf8';label.style.color='';close.hidden=true;spin.play();}
   function renderSteps(percent, success=false) {
     steps.replaceChildren(...stages.map(([n,name])=>{const row=document.createElement('div');row.textContent=(success||percent>n?'✓ ':percent===n?'● ':'○ ')+name;row.style.color=success||percent>n?'#4ade80':percent===n?'#38bdf8':'#94a3b8';return row;}));
   }
