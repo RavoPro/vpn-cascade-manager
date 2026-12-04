@@ -389,6 +389,11 @@ fi
 systemctl stop vpn-import.socket vcm-backup.socket || true
 systemctl stop vpn-import.service vcm-backup.service || true
 systemctl start vpn-import.socket vcm-backup.socket
+# Activate only the trigger socket, never automatically install a release at boot.
+if [[ -f "$SRC/core/systemd/vcm-update-trigger.socket" ]]; then
+ systemctl enable --now vcm-update-trigger.socket
+ systemctl is-active --quiet vcm-update-trigger.socket || die "Update trigger socket failed."
+fi
 systemctl restart vpn-panel.service
 
 for u in vpn-cascade-guard.service vpn-cascade.service vpn-failover.service vpn-import.socket vpn-panel.service vcm-backup.socket; do
