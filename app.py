@@ -1426,7 +1426,9 @@ h1 {
 }
 
 .vpn-sort-status.green { color:#4ade80; }
-.vpn-sort-status.yellow { color:#fbbf24; }
+.vpn-sort-status.degraded { color:#fbbf24; }
+.vpn-sort-status.red { color:#f87171; }
+.vpn-sort-status.unknown { color:#94a3b8; }
 
 .vpn-sort-row.dragging { opacity:.4; }
 .vpn-sort-row.drop-before { border-top:3px solid #22c55e; }
