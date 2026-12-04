@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -14,7 +15,7 @@ REPO = "RavoPro/vpn-cascade-manager"
 def status(percent, phase, state="running"):
     ROOT.mkdir(mode=0o755, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=ROOT, delete=False) as f:
-        json.dump(dict(percent=percent, phase=phase, state=state), f)
+        json.dump(dict(percent=percent, phase=phase, state=state, updated_at=time.time()), f)
         os.fchmod(f.fileno(), 0o644)
         name = f.name
     os.replace(name, ROOT / "status.json")
