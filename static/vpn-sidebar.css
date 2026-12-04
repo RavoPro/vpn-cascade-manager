@@ -120,3 +120,12 @@
         grid-template-columns: 1fr;
     }
 }
+
+.vpn-sidebar { display:flex; flex-direction:column; }
+.vcm-refresh { margin-top:auto; flex-shrink:0; display:flex; align-items:center; justify-content:center; gap:6px; width:100%; padding:10px 4px; border:1px solid #40516a; border-radius:8px; background:#1b293c; color:#e2e8f0; font-size:12px; font-weight:400; cursor:pointer; white-space:nowrap; }
+.vcm-refresh:hover { border-color:#8297b2; }
+.vcm-refresh:disabled { cursor:wait; opacity:.75; }
+.vcm-refresh-icon { display:inline-block; font-size:18px; }
+.vcm-refresh[aria-busy="true"] .vcm-refresh-icon { animation:vcm-refresh-spin .8s linear infinite; }
+@keyframes vcm-refresh-spin { to { transform:rotate(360deg); } }
+@media(max-width:850px) { .vcm-refresh { margin-top:16px; width:auto; align-self:flex-start; } }

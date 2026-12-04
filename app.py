@@ -785,9 +785,7 @@ h1 {
 
 <div class="topline">
 <h1>Настройки</h1>
-<div class="updated">
-⟳ Обновлено: {{ s.checked_at[11:19] if s.get('checked_at') else '—' }}
-</div>
+
 </div>
 
 <p class="subtitle">
@@ -1440,9 +1438,7 @@ h1 {
 <div class="topline">
 <h1>Маршрутизация</h1>
 <button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
-<div class="updated">
-⟳ Обновлено: {{ s.checked_at[11:19] if s.get('checked_at') else '—' }}
-</div>
+
 </div>
 
 <p class="subtitle">
@@ -2300,13 +2296,7 @@ body {
 <h1 class="page-title">Серверы</h1>
 <button type="button" class="privacy-toggle" aria-pressed="false" onclick="toggleIpPrivacy()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #344155;border-radius:8px;background:#171f30;color:#e2e8f0;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="privacy-slash" d="M3 3l18 18" style="display:none"/></svg><span>Скрыть IP</span></button>
 
-<div class="updated">
-<span>⟳</span>
-Обновлено:
-<strong id="servers-updated">
-{{ s.checked_at[11:19] if s.checked_at else '—' }}
-</strong>
-</div>
+
 </div>
 
 <p class="sub">
@@ -2559,13 +2549,7 @@ aria-label="Редактировать {{ server.label or name }}">
                 s.stale || s.routing_error
             );
 
-            const updated = document.getElementById(
-                "servers-updated"
-            );
 
-            if (updated && s.checked_at) {
-                updated.textContent = s.checked_at.slice(11,19);
-            }
 
             document.querySelectorAll(
                 ".server-row[data-server]"
@@ -2688,6 +2672,7 @@ aria-label="Редактировать {{ server.label or name }}">
                 );
             }
 
+            if (!s.stale) window.vcmMarkRefresh?.();
         } catch (error) {
             // Ошибка обновления не блокирует работу страницы.
         }

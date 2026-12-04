@@ -1136,7 +1136,16 @@ button[data-vpn-dirty-save]:disabled {
         'meta[name="vpn-refresh"]'
     );
 
-    if (refresh?.content === "5") {
+    if (document.getElementById("vcm-refresh")) {
+        const autoRefresh = refresh?.content === "5";
+        const refreshButton = document.getElementById("vcm-refresh");
+        const refreshTime = document.getElementById("vcm-refresh-time");
+        let refreshing = false;
+        let edited = false;
+        document.querySelector("main")?.addEventListener("input", e => { if (e.target.matches("input,select,textarea")) edited = true; });
+        document.querySelector("main")?.addEventListener("change", e => { if (e.target.matches("input,select,textarea")) edited = true; });
+        window.vcmMarkRefresh = () => { if (!refreshing) refreshTime.textContent = new Date().toISOString().slice(11,19); };
+        window.vcmMarkRefresh();
 
         let refreshFailures = 0;
 
@@ -1156,6 +1165,7 @@ button[data-vpn-dirty-save]:disabled {
 
         function canRefresh() {
             return !busy &&
+                !edited &&
                 !settingsDirty &&
                 !routingDragging &&
                 !settingsForm?.contains(document.activeElement);
@@ -1253,7 +1263,15 @@ button[data-vpn-dirty-save]:disabled {
             return true;
         }
 
-        async function refreshDashboard() {
+        async function refreshDashboard(manual = false) {
+            if (refreshing || !canRefresh() || document.hidden) {
+                if (manual && !refreshing) refreshButton.title = 'Обновление недоступно: завершите редактирование или операцию';
+                if (!manual && autoRefresh) setTimeout(refreshDashboard, 5000);
+                return;
+            }
+            refreshing = true;
+            refreshButton.disabled = true;
+            refreshButton.setAttribute('aria-busy', 'true');
 
             try {
 
@@ -1301,30 +1319,38 @@ button[data-vpn-dirty-save]:disabled {
                 const changes = [];
 
                 if (!prepareUpdate(current, incoming, changes)) {
+                    if (!canRefresh()) return;
                     location.reload();
                     return;
                 }
 
                 changes.forEach(update => update());
 
+                refreshTime.textContent = new Date().toISOString().slice(11,19);
+                refreshButton.title = 'Обновить данные текущей страницы';
                 refreshFailures = 0;
                 connectionNotice.hidden = true;
 
             } catch (error) {
 
                 refreshFailures++;
+                refreshButton.title = 'Не удалось обновить данные. Повторите попытку';
 
-                if (refreshFailures >= 3) {
+                if (manual || refreshFailures >= 3) {
                     connectionNotice.hidden = false;
                 }
 
             } finally {
 
-                setTimeout(refreshDashboard, 5000);
+                refreshing = false;
+                refreshButton.disabled = false;
+                refreshButton.removeAttribute('aria-busy');
+                if (!manual && autoRefresh) setTimeout(refreshDashboard, 5000);
             }
         }
 
-        setTimeout(refreshDashboard, 5000);
+        refreshButton.addEventListener('click', () => refreshDashboard(true));
+        if (autoRefresh) setTimeout(refreshDashboard, 5000);
     }
 
     if (refresh?.content === "3") {
