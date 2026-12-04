@@ -14,7 +14,7 @@
   const heading = document.createElement('h2'); heading.textContent = 'Обновление VCM';
   const steps = document.createElement('div'); steps.style.cssText='text-align:left;line-height:2;margin-top:18px';
   const stages = [[10,'Загрузка релиза'],[20,'Проверка системы'],[40,'Резервное копирование'],[70,'Установка обновления'],[90,'Проверка панели'],[100,'Обновление завершено']];
-  const close = document.createElement('button'); close.textContent='Закрыть'; close.hidden=true;
+  const close = document.createElement('button'); close.textContent='Закрыть'; close.hidden=true; close.type='button'; close.style.cssText='width:100%;margin-top:20px;padding:11px 18px;border:1px solid #475569;border-radius:9px;background:#26364d;color:#f1f5f9;font:inherit;font-weight:600;cursor:pointer'; close.addEventListener('mouseenter',()=>close.style.background='#334155'); close.addEventListener('mouseleave',()=>close.style.background='#26364d');
   const originalText = button.textContent;
   let locked = [];
   function show() {
@@ -23,6 +23,8 @@
   }
   function hide() { panel.hidden=true; panel.style.display='none'; locked.forEach(e=>e.inert=false); locked=[]; button.textContent=originalText; button.disabled=false; }
   close.addEventListener('click',hide);
+  function errorStyle(){spin.cancel();spinner.style.borderColor='#ef4444';label.style.color='#f87171';close.hidden=false;}
+  function resetStyle(){spinner.style.borderColor='#334155';spinner.style.borderTopColor='#38bdf8';label.style.color='';close.hidden=true;spin.play();}
   function renderSteps(percent, success=false) {
     steps.replaceChildren(...stages.map(([n,name])=>{const row=document.createElement('div');row.textContent=(success||percent>n?'✓ ':percent===n?'● ':'○ ')+name;row.style.color=success||percent>n?'#4ade80':percent===n?'#38bdf8':'#94a3b8';return row;}));
   }
@@ -64,12 +66,12 @@
           if (data.state === 'success') {
             label.textContent = 'Готово. Перезагрузка панели…';
             setTimeout(() => location.reload(), 1800);
-          } else { label.textContent = data.message || data.error || 'Установка не завершена. Проверьте журнал службы через SSH.'; close.hidden=false; }
+          } else { label.textContent = data.message || data.error || 'Установка не завершена. Проверьте журнал службы через SSH.'; errorStyle(); }
           return;
         }
       } else if (since) {
         if (Date.now()/1000 - since > 3000) {
-          label.textContent = 'Результат не подтверждён. Проверьте службу через SSH.'; close.hidden=false; spin.cancel(); sessionStorage.removeItem(key); since=0;
+          label.textContent = 'Результат не подтверждён. Проверьте службу через SSH.'; errorStyle(); sessionStorage.removeItem(key); since=0;
           return;
         }
         show(); label.textContent = 'Ожидание запуска службы…';
@@ -92,7 +94,7 @@
       const previous = await get('/api/vcm/update/status');
       since = Math.max(Number(previous.updated_at || 0) + 0.001, 1);
       sessionStorage.setItem(key, String(since));
-      show(); spin.play(); close.hidden=true; bar.value = 0; percentText.textContent='0%'; renderSteps(0); label.textContent = 'Ожидание запуска';
+      show(); resetStyle(); bar.value = 0; percentText.textContent='0%'; renderSteps(0); label.textContent = 'Ожидание запуска';
       try {
         await get('/api/vcm/update/start', {method:'POST', body:new URLSearchParams({csrf_token:button.dataset.csrf})});
       } catch (error) {
