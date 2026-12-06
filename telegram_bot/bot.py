@@ -240,10 +240,21 @@ def main():
             f"CID: {current['cid']}\n"
             f"Registry: {state_label}\n"
             f"Версия VCM: {current.get('version') or '—'}\n"
-            f"Последнее обращение: {current.get('last_seen') or 'нет данных'}\n\n"
-            "Примечание: это состояние регистрации и последнего обращения в Registry. "
-            "Подробные VPN-показатели появятся после подключения передачи телеметрии от каждого сервера."
+            f"Последнее обращение: {current.get('last_seen') or 'нет данных'}"
         )
+        try:
+            local_registry = json.loads(Path("/var/lib/vpn-panel/registry.json").read_text())
+            if local_registry.get("cid") == current.get("cid"):
+                text += "\n\n" + status()
+            else:
+                text += (
+                    "\n\nПодробные VPN-показатели этого удалённого сервера "
+                    "появятся после подключения передачи телеметрии."
+                )
+        except (OSError, ValueError, TypeError):
+            text += (
+                "\n\nПодробные VPN-показатели этого сервера пока недоступны."
+            )
         markup = {"inline_keyboard": [
             [{"text": "🔄 Обновить данные", "callback_data": "srv:refresh"}],
             [{"text": "← К серверу", "callback_data": "srv:back"}],
