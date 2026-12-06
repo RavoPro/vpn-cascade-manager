@@ -1075,7 +1075,6 @@ id="failover-defaults" disabled>
 .tg-field label{display:block;color:#dbeafe;font-size:13px;font-weight:bold;margin-bottom:7px}
 .tg-value{min-height:38px;display:flex;align-items:center;gap:10px;padding:6px 12px;border:1px solid #526985;border-radius:9px;background:#0b172a;color:#f8fafc;font-size:15px;overflow-wrap:anywhere}
 .tg-value strong{font-weight:600;flex:1;min-width:0}
-.tg-edit{color:#cbd5e1;text-decoration:none;font-size:18px;line-height:1}
 .tg-cid-form{display:flex;gap:7px}
 .tg-cid-form input{width:100%;min-width:0;height:38px;padding:6px 11px;background:#0b172a;color:#f8fafc;border:1px solid #526985;border-radius:9px;font-size:14px}
 .tg-cid-form button{width:38px;flex:0 0 38px;border:1px solid #526985;border-radius:9px;background:#172b43;color:#dbeafe;font-size:18px;cursor:pointer}
@@ -1120,9 +1119,7 @@ id="failover-defaults" disabled>
 <div class="tg-overview">
  <div class="tg-field">
   <label>Сервер</label>
-  <div class="tg-value"><strong>{{ main_server_name }}</strong>
-   <a class="tg-edit" href="{{ url_for('servers_page') }}" title="Изменить название сервера" aria-label="Изменить название сервера">✎</a>
-  </div>
+  <div class="tg-value"><strong>{{ main_server_name }}</strong></div>
  </div>
  <div class="tg-field">
   <label for="registry-cid">Уникальный идентификатор (CID)</label>
