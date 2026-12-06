@@ -1,11 +1,14 @@
 [Unit]
 Description=VCM Telegram read-only monitor
-After=network-online.target
+Requires=vcm-telegram-tunnel.service
+After=network-online.target vcm-telegram-tunnel.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+DynamicUser=no
+User=vcm-monitor
+Group=vcm-monitor
 EnvironmentFile=/etc/vcm-telegram/admin.env
 LoadCredential=telegram-token:/etc/vcm-telegram/token
 ExecStart=/usr/bin/python3 /opt/vcm-telegram/bot.py
