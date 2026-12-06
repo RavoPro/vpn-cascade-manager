@@ -4,7 +4,9 @@ import os
 import re
 import subprocess
 import time
-import urllib.request
+import http.client
+import socket
+import ssl
 from pathlib import Path
 
 UNITS = ("vpn-panel.service", "vpn-cascade.service", "vpn-cascade-guard.service", "vpn-failover.service")
@@ -35,10 +37,25 @@ def main():
     if allowed <= 0 or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
         raise SystemExit("Invalid bot configuration")
     def api(method, **data):
-        req = urllib.request.Request("https://api.telegram.org/bot" + token + "/" + method,
-            data=json.dumps(data).encode(), headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=40) as response:
-            result = json.load(response)
+        class TelegramConnection(http.client.HTTPSConnection):
+            def connect(self):
+                sock = socket.create_connection(("127.0.0.1", 18443), self.timeout)
+                try:
+                    self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+                except Exception:
+                    sock.close()
+                    raise
+
+        conn = TelegramConnection("api.telegram.org", timeout=40,
+                                  context=ssl.create_default_context())
+        try:
+            conn.request("POST", "/bot" + token + "/" + method,
+                         body=json.dumps(data).encode(),
+                         headers={"Content-Type": "application/json"})
+            with conn.getresponse() as response:
+                result = json.load(response)
+        finally:
+            conn.close()
         if not result.get("ok"):
             raise RuntimeError("Telegram API error")
         return result["result"]
