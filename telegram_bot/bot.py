@@ -80,25 +80,29 @@ def status():
         lines.append(f"{display} — {label}")
     return "\n".join(lines)
 
+REGISTRY_API_URL = "https://functions.yandexcloud.net/d4eurnrueub5fcv1nqdr"
+
+
 def registry_request(payload, api_key):
     import urllib.request
     import urllib.error
 
+    body = dict(payload)
+    body["api_key"] = api_key
     request = urllib.request.Request(
-        "https://functions.yandexcloud.net/d4eurnrueub5fcv1nqdr",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "X-API-Key": api_key,
-        },
+        REGISTRY_API_URL,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=20) as response:
             result = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         try:
             detail = json.loads(error.read().decode("utf-8"))
+            if isinstance(detail.get("body"), str):
+                detail = json.loads(detail["body"])
             message = detail.get("error", "registry_request_failed")
         except Exception:
             message = "registry_request_failed"
@@ -181,19 +185,20 @@ def main():
                 text = (message.get("text") or "").strip()
                 if not text:
                     continue
-                parts = text.split(maxsplit=1)
+                parts = text.split(maxsplit=2)
                 command = parts[0].split("@", 1)[0].lower()
-                argument = parts[1].strip() if len(parts) > 1 else ""
+                args = parts[1:] if len(parts) > 1 else []
 
                 if command == "/start":
-                    if argument:
+                    if args:
                         try:
                             result = registry_request({
                                 "action": "redeem_invitation",
-                                "code": argument.split()[0],
+                                "code": args[0],
                                 "telegram_id": user_id,
+                                "telegram_username": sender.get("username") or "",
                             }, registry_key)
-                            send(user_id, "✅ Приглашение активировано.\n" + str(result.get("message") or "Теперь доступна команда /servers."))
+                            send(user_id, f"✅ Приглашение активировано. CID: {result.get('cid', '—')}\nТеперь используйте /servers.")
                         except RuntimeError as error:
                             send(user_id, f"Не удалось активировать приглашение: {error}")
                     else:
@@ -213,9 +218,7 @@ def main():
                             lines = ["🌐 Ваши серверы VCM:"]
                             for server in servers:
                                 if isinstance(server, dict):
-                                    lines.append(
-                                        f"• {server.get('name', 'Без имени')} — {server.get('cid', '—')} | VCM {server.get('version', '—')}"
-                                    )
+                                    lines.append(f"• {server.get('name', 'Без имени')} — {server.get('cid', '—')} | VCM {server.get('version', '—')}")
                             send(user_id, "\n".join(lines))
                     except RuntimeError as error:
                         send(user_id, f"Не удалось получить список серверов: {error}")
@@ -225,10 +228,43 @@ def main():
                     continue
                 if command == "/status":
                     send(user_id, status(), {"inline_keyboard": [[{"text": "🔄 Обновить статус", "callback_data": "status"}]]})
+                elif command == "/invite":
+                    if len(args) < 2:
+                        send(user_id, "Формат: /invite CID Имя_пользователя")
+                        continue
+                    cid, display_name = args[0], args[1].strip()
+                    try:
+                        result = registry_request({
+                            "action": "create_invitation",
+                            "cid": cid,
+                            "display_name": display_name,
+                            "telegram_id": user_id,
+                        }, registry_key)
+                        send(user_id, "✅ Приглашение создано.\n"
+                             f"CID: {cid}\nИмя: {display_name}\n"
+                             f"Код: {result.get('code')}\n"
+                             f"Действует: {int(result.get('expires_in', 600)) // 60} мин.\n"
+                             f"Команда: /start {result.get('code')}")
+                    except RuntimeError as error:
+                        send(user_id, f"Не удалось создать приглашение: {error}")
+                elif command == "/revoke":
+                    if len(args) != 2 or not args[0].startswith("VCM-"):
+                        send(user_id, "Формат: /revoke CID TELEGRAM_ID")
+                        continue
+                    try:
+                        target_id = int(args[1])
+                        result = registry_request({
+                            "action": "revoke_access",
+                            "cid": args[0],
+                            "telegram_id": target_id,
+                            "admin_telegram_id": user_id,
+                        }, registry_key)
+                        send(user_id, f"✅ Доступ пользователя {target_id} к {args[0]} отозван.")
+                    except (ValueError, RuntimeError) as error:
+                        send(user_id, f"Не удалось отозвать доступ: {error}")
                 elif command == "/help":
-                    send(user_id, "Команды:\n/status — состояние ADM07\n/servers — доступные серверы\n/start КОД — активировать приглашение")
+                    send(user_id, "Команды:\n/status — мониторинг ADM07\n/servers — доступные серверы\n/start КОД — активация приглашения\n/invite CID Имя — приглашение\n/revoke CID TELEGRAM_ID — отзыв доступа")
         except Exception:
-            # Never log exception URLs: they can contain the Telegram token or Registry key.
             print("Telegram polling or request failed; retrying", flush=True)
             time.sleep(5)
 
