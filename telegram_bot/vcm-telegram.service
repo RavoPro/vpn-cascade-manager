@@ -11,6 +11,7 @@ User=vcm-monitor
 Group=vcm-monitor
 EnvironmentFile=/etc/vcm-telegram/admin.env
 LoadCredential=telegram-token:/etc/vcm-telegram/token
+LoadCredential=registry-bot-api-key:/etc/vcm-telegram/registry-bot-api-key
 ExecStart=/usr/bin/python3 /opt/vcm-telegram/bot.py
 Restart=on-failure
 RestartSec=10
