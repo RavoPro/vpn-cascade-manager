@@ -1,0 +1,43 @@
+--- a/index.py
++++ b/index.py
+@@
+ def require_secret(data, env_name):
+     expected = os.environ.get(env_name, "")
+     supplied = data.get("api_key", "")
+@@
+     if not hmac.compare_digest(
+         digest(supplied), digest(expected)
+     ):
+         raise APIError(403, "access_denied")
++
++
++def require_admin(data):
++    # Admin operations use the existing Bot API key plus a fixed Telegram ID.
++    require_secret(data, "VCM_BOT_API_KEY")
++    expected = os.environ.get("VCM_TELEGRAM_ADMIN_ID", "")
++    supplied = data.get("admin_telegram_id")
++    if not expected or not expected.isdigit():
++        raise APIError(503, "admin_authorization_not_configured")
++    if type(supplied) is not int or not hmac.compare_digest(
++        str(supplied), expected
++    ):
++        raise APIError(403, "access_denied")
+@@
+ def create_invitation(session, data):
++    require_admin(data)
+     name = field(data, 'display_name')
+     code = secrets.token_urlsafe(18)
+     invitation_id = secrets.token_hex(16)
+     with session.transaction() as tx:
+-        cid = authenticate_server(tx, data)
++        cid = get_cid(data)
+         query(tx, '''
+@@
+ def revoke_access(session, data):
++    require_admin(data)
+     uid = telegram_id(data)
+     with session.transaction() as tx:
+-        cid = authenticate_server(tx, data)
++        cid = get_cid(data)
+         query(tx, '''DECLARE $cid AS Utf8; DECLARE $uid AS Int64;
+@@
