@@ -56,3 +56,28 @@ Registry API вызывается по HTTPS. Ключ передаётся в �
 не добавлены в этой версии: текущая Cloud Function требует для них
 серверную авторизацию. Сначала API должен получить отдельную проверку
 администратора через Bot API key и Telegram ID.
+
+
+## Registry API integration — current branch
+
+The bot sends POST JSON to the existing Yandex Cloud Function URL. The
+request body includes `action` and `api_key`; this matches `parse_request()`
+and `require_secret()` in the current Registry Function source.
+
+Supported actions:
+- `redeem_invitation`: `code`, `telegram_id`, optional `telegram_username`;
+- `list_servers`: `telegram_id`;
+- `create_invitation`: `cid`, `display_name`, `admin_telegram_id`;
+- `revoke_access`: `cid`, target `telegram_id`, `admin_telegram_id`.
+
+The first two actions already authenticate using `VCM_BOT_API_KEY`.
+The latter two require the accompanying patch
+`registry-api-admin-auth.patch` to be applied to the Yandex Function source,
+and the environment variable `VCM_TELEGRAM_ADMIN_ID` set to the numeric
+administrator Telegram ID. Do not deploy the bot's administrative commands
+before this API change is deployed.
+
+On ADM07, create the credential file
+`/etc/vcm-telegram/registry-bot-api-key` containing the same value as
+Yandex Lockbox `VCM_BOT_API_KEY`, with owner `root:vcm-monitor` and mode
+`0640`. Keep all credentials out of Git.
