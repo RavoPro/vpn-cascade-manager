@@ -140,9 +140,7 @@ def main():
                 except Exception:
                     sock.close()
                     raise
-
-        conn = TelegramConnection("api.telegram.org", timeout=40,
-                                  context=ssl.create_default_context())
+        conn = TelegramConnection("api.telegram.org", timeout=40, context=ssl.create_default_context())
         try:
             conn.request("POST", "/bot" + token + "/" + method,
                          body=json.dumps(data).encode(),
@@ -155,11 +153,106 @@ def main():
             raise RuntimeError("Telegram API error")
         return result["result"]
 
+    def registry(payload):
+        return registry_request(payload, registry_key)
+
     def send(chat_id, text, markup=None):
         params = {"chat_id": chat_id, "text": text[:4000]}
         if markup:
             params["reply_markup"] = markup
-        api("sendMessage", **params)
+        return api("sendMessage", **params)
+
+    def edit(chat_id, message_id, text, markup=None):
+        params = {"chat_id": chat_id, "message_id": message_id, "text": text[:4000]}
+        if markup:
+            params["reply_markup"] = markup
+        try:
+            return api("editMessageText", **params)
+        except RuntimeError:
+            return send(chat_id, text, markup)
+
+    def answer(callback_id, text=None):
+        params = {"callback_query_id": callback_id}
+        if text:
+            params["text"] = text[:180]
+        api("answerCallbackQuery", **params)
+
+    def get_servers(user_id):
+        result = registry({"action": "list_servers", "telegram_id": user_id})
+        servers = result.get("servers", [])
+        return [s for s in servers if isinstance(s, dict) and s.get("cid")]
+
+    def main_menu():
+        return {"inline_keyboard": [
+            [{"text": "🖥 Мои серверы", "callback_data": "menu:servers"}]
+        ]}
+
+    def render_server_list(user_id, chat_id, message_id=None):
+        try:
+            servers = get_servers(user_id)
+        except RuntimeError as error:
+            text = f"Не удалось получить список серверов: {error}"
+            return edit(chat_id, message_id, text) if message_id else send(chat_id, text)
+        server_cache[user_id] = servers
+        rows = []
+        for i, server in enumerate(servers):
+            label = str(server.get("name") or server["cid"])
+            rows.append([{"text": f"🖥 {label}", "callback_data": f"s:{i}"}])
+        rows.append([{"text": "➕ Добавить сервер", "callback_data": "menu:add"}])
+        rows.append([{"text": "← Назад", "callback_data": "menu:home"}])
+        text = "🌐 Мои серверы\n\nВыберите сервер для управления." if servers else "🌐 Мои серверы\n\nПока нет подключённых серверов. Добавьте первый сервер."
+        markup = {"inline_keyboard": rows}
+        return edit(chat_id, message_id, text, markup) if message_id else send(chat_id, text, markup)
+
+    def selected_server(user_id):
+        return selected.get(user_id)
+
+    def server_menu(chat_id, message_id, server):
+        label = str(server.get("name") or server.get("cid"))
+        text = f"🖥 {label}\nCID: {server.get('cid')}\nВерсия VCM: {server.get('version') or '—'}\n\nВыберите действие."
+        markup = {"inline_keyboard": [
+            [{"text": "📊 Показать статус", "callback_data": "srv:status"}],
+            [{"text": "🔄 Обновить данные", "callback_data": "srv:refresh"}],
+            [{"text": "🗑 Удалить сервер", "callback_data": "srv:delete"}],
+            [{"text": "← Назад", "callback_data": "srv:back"}],
+        ]}
+        return edit(chat_id, message_id, text, markup)
+
+    def find_current(user_id, cid):
+        return next((s for s in get_servers(user_id) if s.get("cid") == cid), None)
+
+    def show_selected_status(user_id, chat_id, message_id, refresh=False):
+        server = selected_server(user_id)
+        if not server:
+            return render_server_list(user_id, chat_id, message_id)
+        try:
+            current = find_current(user_id, server["cid"])
+            if not current:
+                selected.pop(user_id, None)
+                return render_server_list(user_id, chat_id, message_id)
+            selected[user_id] = current
+        except RuntimeError as error:
+            return edit(chat_id, message_id, f"Не удалось обновить данные Registry: {error}")
+        state = str(current.get("status") or "unknown")
+        state_label = {"registered": "🟢 Зарегистрирован", "active": "🟢 Активен", "offline": "🔴 Не в сети"}.get(state.lower(), "🟡 " + state)
+        text = (
+            f"📊 Статус сервера: {current.get('name') or current['cid']}\n\n"
+            f"CID: {current['cid']}\n"
+            f"Registry: {state_label}\n"
+            f"Версия VCM: {current.get('version') or '—'}\n"
+            f"Последнее обращение: {current.get('last_seen') or 'нет данных'}\n\n"
+            "Примечание: это состояние регистрации и последнего обращения в Registry. "
+            "Подробные VPN-показатели появятся после подключения передачи телеметрии от каждого сервера."
+        )
+        markup = {"inline_keyboard": [
+            [{"text": "🔄 Обновить данные", "callback_data": "srv:refresh"}],
+            [{"text": "← К серверу", "callback_data": "srv:back"}],
+        ]}
+        return edit(chat_id, message_id, text, markup)
+
+    server_cache = {}
+    selected = {}
+    flows = {}
 
     offset = 0
     while True:
@@ -175,98 +268,133 @@ def main():
                 user_id = sender.get("id")
                 if not isinstance(user_id, int) or chat.get("type") != "private" or chat.get("id") != user_id:
                     continue
+                chat_id = user_id
+                message_id = message.get("message_id")
 
                 if callback:
-                    api("answerCallbackQuery", callback_query_id=callback["id"])
-                    if callback.get("data") == "status" and user_id == allowed:
-                        send(user_id, status(), {"inline_keyboard": [[{"text": "🔄 Обновить статус", "callback_data": "status"}]]})
+                    data = callback.get("data") or ""
+                    answer(callback["id"])
+                    if data == "menu:home":
+                        edit(chat_id, message_id, "VCM — управление серверами\n\nВыберите действие.", main_menu())
+                    elif data == "menu:servers":
+                        render_server_list(user_id, chat_id, message_id)
+                    elif data == "menu:add":
+                        flows[user_id] = {"step": "cid"}
+                        edit(chat_id, message_id, "➕ Добавление сервера\n\nВведите CID сервера.")
+                    elif data.startswith("s:"):
+                        try:
+                            index = int(data.split(":", 1)[1])
+                            server = server_cache.get(user_id, [])[index]
+                            selected[user_id] = server
+                            server_menu(chat_id, message_id, server)
+                        except (ValueError, IndexError):
+                            render_server_list(user_id, chat_id, message_id)
+                    elif data == "srv:status":
+                        show_selected_status(user_id, chat_id, message_id)
+                    elif data == "srv:refresh":
+                        show_selected_status(user_id, chat_id, message_id, refresh=True)
+                    elif data == "srv:delete":
+                        server = selected_server(user_id)
+                        if server:
+                            edit(chat_id, message_id,
+                                 f"Удалить привязку к серверу {server.get('name') or server['cid']}?\n\nСам сервер и доступы других пользователей останутся без изменений.",
+                                 {"inline_keyboard": [
+                                     [{"text": "Да, удалить", "callback_data": "srv:confirm_delete"}],
+                                     [{"text": "Отмена", "callback_data": "srv:back"}],
+                                 ]})
+                    elif data == "srv:confirm_delete":
+                        server = selected_server(user_id)
+                        if not server:
+                            render_server_list(user_id, chat_id, message_id)
+                            continue
+                        try:
+                            registry({"action": "revoke_own_access", "cid": server["cid"], "telegram_id": user_id})
+                            selected.pop(user_id, None)
+                            edit(chat_id, message_id, "✅ Привязка к серверу удалена. Уведомления по этому серверу для вас прекращены.")
+                            render_server_list(user_id, chat_id)
+                        except RuntimeError as error:
+                            edit(chat_id, message_id, f"Не удалось удалить привязку: {error}")
+                    elif data == "srv:back":
+                        server = selected_server(user_id)
+                        if server:
+                            server_menu(chat_id, message_id, server)
+                        else:
+                            render_server_list(user_id, chat_id, message_id)
                     continue
 
                 text = (message.get("text") or "").strip()
                 if not text:
                     continue
-                parts = text.split(maxsplit=2)
+                parts = text.split(maxsplit=1)
                 command = parts[0].split("@", 1)[0].lower()
-                args = parts[1:] if len(parts) > 1 else []
+                args = parts[1] if len(parts) > 1 else ""
 
-                if command == "/start":
-                    if args:
+                if command == "/cancel":
+                    flows.pop(user_id, None)
+                    send(chat_id, "Действие отменено.", main_menu())
+                    continue
+
+                if user_id in flows:
+                    flow = flows[user_id]
+                    if flow["step"] == "cid":
+                        if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", text):
+                            send(chat_id, "Некорректный CID. Введите CID ещё раз или /cancel для отмены.")
+                            continue
+                        flow["cid"] = text
+                        flow["step"] = "code"
+                        send(chat_id, "Теперь введите шестизначный код приглашения. Код действует 24 часа.")
+                        continue
+                    if flow["step"] == "code":
+                        if not re.fullmatch(r"[0-9]{6}", text):
+                            send(chat_id, "Нужен ровно шестизначный код. Попробуйте ещё раз или /cancel.")
+                            continue
                         try:
-                            result = registry_request({
+                            result = registry({
                                 "action": "redeem_invitation",
-                                "code": args[0],
+                                "code": text,
+                                "cid": flow["cid"],
                                 "telegram_id": user_id,
                                 "telegram_username": sender.get("username") or "",
-                            }, registry_key)
-                            send(user_id, f"✅ Приглашение активировано. CID: {result.get('cid', '—')}\nТеперь используйте /servers.")
+                            })
+                            flows.pop(user_id, None)
+                            send(chat_id, f"✅ Сервер успешно добавлен. CID: {result.get('cid', flow['cid'])}")
+                            render_server_list(user_id, chat_id)
                         except RuntimeError as error:
-                            send(user_id, f"Не удалось активировать приглашение: {error}")
-                    else:
-                        send(user_id, "Добро пожаловать в VCM.\nДля привязки отправьте /start КОД_ПРИГЛАШЕНИЯ\nДля просмотра серверов: /servers")
-                    continue
-
-                if command == "/servers":
-                    try:
-                        result = registry_request({
-                            "action": "list_servers",
-                            "telegram_id": user_id,
-                        }, registry_key)
-                        servers = result.get("servers", [])
-                        if not servers:
-                            send(user_id, "У вас пока нет привязанных серверов.")
-                        else:
-                            lines = ["🌐 Ваши серверы VCM:"]
-                            for server in servers:
-                                if isinstance(server, dict):
-                                    lines.append(f"• {server.get('name', 'Без имени')} — {server.get('cid', '—')} | VCM {server.get('version', '—')}")
-                            send(user_id, "\n".join(lines))
-                    except RuntimeError as error:
-                        send(user_id, f"Не удалось получить список серверов: {error}")
-                    continue
-
-                if user_id != allowed:
-                    continue
-                if command == "/status":
-                    send(user_id, status(), {"inline_keyboard": [[{"text": "🔄 Обновить статус", "callback_data": "status"}]]})
-                elif command == "/invite":
-                    if len(args) < 2:
-                        send(user_id, "Формат: /invite CID Имя_пользователя")
+                            send(chat_id, f"Не удалось добавить сервер: {error}\nПроверьте CID и код. Для отмены отправьте /cancel.")
                         continue
-                    cid, display_name = args[0], args[1].strip()
+
+                if command == "/start":
+                    flows.pop(user_id, None)
+                    send(chat_id, "VCM — управление серверами\n\nВыберите действие.", main_menu())
+                elif command == "/servers":
+                    render_server_list(user_id, chat_id)
+                elif command == "/status":
+                    send(chat_id, status())
+                elif command == "/invite" and user_id == allowed:
+                    invite_args = args.split(maxsplit=1)
+                    if len(invite_args) != 2:
+                        send(chat_id, "Формат: /invite CID Имя_пользователя")
+                        continue
+                    cid, display_name = invite_args[0], invite_args[1].strip()
                     try:
-                        result = registry_request({
+                        result = registry({
                             "action": "create_invitation",
                             "cid": cid,
                             "display_name": display_name,
                             "admin_telegram_id": user_id,
-                        }, registry_key)
-                        send(user_id, "✅ Приглашение создано.\n"
+                        })
+                        send(chat_id, "✅ Приглашение создано.\n"
                              f"CID: {cid}\nИмя: {display_name}\n"
                              f"Код: {result.get('code')}\n"
-                             f"Действует: {int(result.get('expires_in', 600)) // 60} мин.\n"
-                             f"Команда: /start {result.get('code')}")
+                             "Действует: 24 часа.")
                     except RuntimeError as error:
-                        send(user_id, f"Не удалось создать приглашение: {error}")
-                elif command == "/revoke":
-                    if len(args) != 2 or not args[0].startswith("VCM-"):
-                        send(user_id, "Формат: /revoke CID TELEGRAM_ID")
-                        continue
-                    try:
-                        target_id = int(args[1])
-                        result = registry_request({
-                            "action": "revoke_access",
-                            "cid": args[0],
-                            "telegram_id": target_id,
-                            "admin_telegram_id": user_id,
-                        }, registry_key)
-                        send(user_id, f"✅ Доступ пользователя {target_id} к {args[0]} отозван.")
-                    except (ValueError, RuntimeError) as error:
-                        send(user_id, f"Не удалось отозвать доступ: {error}")
+                        send(chat_id, f"Не удалось создать приглашение: {error}")
                 elif command == "/help":
-                    send(user_id, "Команды:\n/status — мониторинг ADM07\n/servers — доступные серверы\n/start КОД — активация приглашения\n/invite CID Имя — приглашение\n/revoke CID TELEGRAM_ID — отзыв доступа")
+                    send(chat_id, "Команды:\n/start — главное меню\n/servers — мои серверы\n/cancel — отменить добавление\n/status — локальный статус этого ADM07")
         except Exception:
             print("Telegram polling or request failed; retrying", flush=True)
             time.sleep(5)
+
 
 if __name__ == "__main__":
     main()
