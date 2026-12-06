@@ -331,7 +331,8 @@ def main():
 
                 if command == "/cancel":
                     flows.pop(user_id, None)
-                    send(chat_id, "Действие отменено.", main_menu())
+                    send(chat_id, "Действие отменено.")
+                    render_server_list(user_id, chat_id)
                     continue
 
                 if user_id in flows:
