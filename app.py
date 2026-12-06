@@ -1054,9 +1054,12 @@ id="failover-defaults" disabled>
 .tg-cid-control button:hover:not(:disabled){background:#23415f;color:#fff}
 .tg-cid-control button:disabled{opacity:.4;cursor:not-allowed}
 .tg-cid-control svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tg-cid-copy-status{display:block;min-height:14px;margin-top:3px;color:#4ade80;font-size:11px}
+.tg-field{position:relative;min-width:0}
+.tg-cid-copy-status{position:absolute;top:calc(100% + 2px);left:0;display:block;min-height:0;margin:0;color:#4ade80;font-size:11px;line-height:14px;pointer-events:none}
 .tg-users-total{display:flex;align-items:center;justify-content:center;gap:13px;min-height:48px;border-left:1px solid #526985;color:#4ade80;font-size:15px}
 .tg-users-total span{color:#f8fafc}
+.tg-people-icon{width:30px;height:30px;flex:0 0 30px;fill:#4ade80}
+.tg-users-title .people{width:27px;height:27px;flex:0 0 27px;fill:#4ade80}
 .tg-users-total strong{font-size:20px;color:#4ade80}
 .tg-users-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 0 10px}
 .tg-users-title{display:flex;align-items:center;gap:12px;margin-right:auto;font-size:19px;font-weight:bold}
@@ -1113,12 +1116,17 @@ id="failover-defaults" disabled>
   <span id="registry-cid-copy-status" class="tg-cid-copy-status" role="status" aria-live="polite"></span>
  </div>
  <div class="tg-users-total">
-  <span aria-hidden="true" style="font-size:27px">♟</span>
+  <svg class="tg-people-icon" viewBox="0 0 32 32" aria-hidden="true">
+   <path d="M12 15a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Zm10-1a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 18c-5.7 0-10 3.1-10 7.2V28h19v-2.8C21 21.1 17.7 18 12 18Zm10-1c-.9 0-1.8.1-2.6.3 2.5 1.5 4 3.7 4 6.4V28h6v-2.5c0-4.8-3-8.5-7.4-8.5Z"/>
+  </svg>
   <span>Пользователи:</span><strong>—</strong>
  </div>
 </div>
 <div class="tg-users-toolbar">
- <div class="tg-users-title"><span class="people" aria-hidden="true">♟</span> Пользователи</div>
+ <div class="tg-users-title">
+  <svg class="people" viewBox="0 0 32 32" aria-hidden="true">
+   <path d="M12 15a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Zm10-1a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 18c-5.7 0-10 3.1-10 7.2V28h19v-2.8C21 21.1 17.7 18 12 18Zm10-1c-.9 0-1.8.1-2.6.3 2.5 1.5 4 3.7 4 6.4V28h6v-2.5c0-4.8-3-8.5-7.4-8.5Z"/>
+  </svg> Пользователи</div>
  <button type="button" class="tg-action tg-add" disabled title="Создание приглашений будет включено после подключения Registry">＋ Добавить пользователя</button>
  <a class="tg-action tg-open" href="https://t.me/VCM_by_Ravo_bot" target="_blank" rel="noopener noreferrer">➤ Открыть бота</a>
 </div>
