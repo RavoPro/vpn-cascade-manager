@@ -238,7 +238,7 @@ def main():
                             "action": "create_invitation",
                             "cid": cid,
                             "display_name": display_name,
-                            "telegram_id": user_id,
+                            "admin_telegram_id": user_id,
                         }, registry_key)
                         send(user_id, "✅ Приглашение создано.\n"
                              f"CID: {cid}\nИмя: {display_name}\n"
