@@ -1109,7 +1109,11 @@ id="failover-defaults" disabled>
 }
 </style>
 <div class="tg-head">
- <div class="tg-logo" aria-hidden="true">➤</div>
+ <div class="tg-logo" aria-hidden="true">
+  <svg viewBox="0 0 24 24" width="34" height="34" role="img" focusable="false" aria-hidden="true">
+   <path fill="currentColor" d="M23.91 3.79 20.3 20.85c-.27 1.2-.98 1.5-1.98.94l-5.47-4.03-2.64 2.54c-.29.29-.53.53-1.09.53l.39-5.56L19.63 6.9c.42-.37-.09-.58-.65-.21L7.75 13.8l-5.43-1.7c-1.18-.37-1.2-1.18.25-1.75L21.8 2.07c.98-.36 1.84.24 2.11 1.72z"/>
+  </svg>
+ </div>
  <div class="tg-headline">
   <h2 id="telegram-title">Интеграция с Telegram</h2>
   <p>Подключение сервера к Telegram-боту для удалённого мониторинга</p>
