@@ -474,34 +474,6 @@ def load_registry_cid():
         return ""
 
 
-@app.post("/settings/registry")
-def save_registry_settings():
-    token = request.form.get("csrf_token", "")
-    if not secrets.compare_digest(token.encode(), CSRF_TOKEN.encode()):
-        abort(403)
-    cid = request.form.get("cid", "").strip()
-    if not re.fullmatch(r"VCM-[A-Za-z0-9][A-Za-z0-9-]{1,58}", cid):
-        return "Некорректный CID. Ожидается формат VCM-...", 400
-    target = Path("/var/lib/vpn-panel/registry.json")
-    fd, filename = tempfile.mkstemp(prefix=".registry-", dir=str(target.parent))
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump({"cid": cid}, stream)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(filename, target)
-        directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
-    finally:
-        if os.path.exists(filename):
-            os.unlink(filename)
-    return redirect(url_for("failover_settings_page"), code=303)
-
-
 @app.get("/settings/failover")
 def failover_settings_page():
 
@@ -1075,9 +1047,14 @@ id="failover-defaults" disabled>
 .tg-field label{display:block;color:#dbeafe;font-size:13px;font-weight:bold;margin-bottom:7px}
 .tg-value{min-height:38px;display:flex;align-items:center;gap:10px;padding:6px 12px;border:1px solid #526985;border-radius:9px;background:#0b172a;color:#f8fafc;font-size:15px;overflow-wrap:anywhere}
 .tg-value strong{font-weight:600;flex:1;min-width:0}
-.tg-cid-form{display:flex;gap:7px}
-.tg-cid-form input{width:100%;min-width:0;height:38px;padding:6px 11px;background:#0b172a;color:#f8fafc;border:1px solid #526985;border-radius:9px;font-size:14px}
-.tg-cid-form button{width:38px;flex:0 0 38px;border:1px solid #526985;border-radius:9px;background:#172b43;color:#dbeafe;font-size:18px;cursor:pointer}
+.tg-cid-control{display:flex;align-items:center;gap:0;min-width:0;height:38px;border:1px solid #526985;border-radius:9px;background:#0b172a;overflow:hidden}
+.tg-cid-control input{flex:1;width:100%;min-width:0;height:36px;padding:6px 11px;background:transparent;color:#f8fafc;border:0;outline:0;font-size:14px;font-weight:600;letter-spacing:.2px}
+.tg-cid-control input::placeholder{color:#7186a1}
+.tg-cid-control button{width:39px;height:36px;flex:0 0 39px;display:grid;place-items:center;border:0;border-left:1px solid #526985;background:#172b43;color:#dbeafe;cursor:pointer}
+.tg-cid-control button:hover:not(:disabled){background:#23415f;color:#fff}
+.tg-cid-control button:disabled{opacity:.4;cursor:not-allowed}
+.tg-cid-control svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tg-cid-copy-status{display:block;min-height:14px;margin-top:3px;color:#4ade80;font-size:11px}
 .tg-users-total{display:flex;align-items:center;justify-content:center;gap:13px;min-height:48px;border-left:1px solid #526985;color:#4ade80;font-size:15px}
 .tg-users-total span{color:#f8fafc}
 .tg-users-total strong{font-size:20px;color:#4ade80}
@@ -1127,11 +1104,13 @@ id="failover-defaults" disabled>
  </div>
  <div class="tg-field">
   <label for="registry-cid">Уникальный идентификатор (CID)</label>
-  <form class="tg-cid-form" method="post" action="/settings/registry">
-   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-   <input id="registry-cid" name="cid" type="text" value="{{ registry_cid }}" placeholder="Например, VCM-8F42-A910" maxlength="64" pattern="VCM-[A-Za-z0-9][A-Za-z0-9-]{1,58}" required>
-   <button type="submit" title="Сохранить CID" aria-label="Сохранить CID">✓</button>
-  </form>
+  <div class="tg-cid-control">
+   <input id="registry-cid" type="text" value="{{ registry_cid }}" placeholder="CID ещё не назначен" readonly aria-readonly="true" autocomplete="off">
+   <button id="registry-cid-copy" type="button" title="Скопировать CID" aria-label="Скопировать CID" {% if not registry_cid %}disabled{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>
+   </button>
+  </div>
+  <span id="registry-cid-copy-status" class="tg-cid-copy-status" role="status" aria-live="polite"></span>
  </div>
  <div class="tg-users-total">
   <span aria-hidden="true" style="font-size:27px">♟</span>
@@ -1354,6 +1333,34 @@ id="failover-defaults" disabled>
 })();
 </script>
 
+
+<script>
+(function() {
+    const field = document.getElementById("registry-cid");
+    const button = document.getElementById("registry-cid-copy");
+    const status = document.getElementById("registry-cid-copy-status");
+    if (!field || !button || !status) return;
+
+    button.addEventListener("click", async function() {
+        const cid = field.value.trim();
+        if (!cid) return;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(cid);
+            } else {
+                field.focus();
+                field.select();
+                if (!document.execCommand("copy")) throw new Error("copy_failed");
+                field.setSelectionRange(0, 0);
+            }
+            status.textContent = "CID скопирован";
+            button.title = "Скопировано";
+        } catch (error) {
+            status.textContent = "Не удалось скопировать CID";
+        }
+    });
+})();
+</script>
 
 <script src="/static/vpn-sidebar.js" defer></script>
 </body>
