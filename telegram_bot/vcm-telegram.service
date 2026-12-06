@@ -1,0 +1,24 @@
+[Unit]
+Description=VCM Telegram read-only monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/vcm-telegram/admin.env
+LoadCredential=telegram-token:/etc/vcm-telegram/token
+ExecStart=/usr/bin/python3 /opt/vcm-telegram/bot.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
