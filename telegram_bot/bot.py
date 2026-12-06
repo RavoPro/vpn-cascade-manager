@@ -36,10 +36,13 @@ def status():
             raise ValueError("Stale status")
         mode = s.get("mode")
         active = s.get("active_server")
+        servers = s.get("servers", {})
+        def server_name(key):
+            return str(servers.get(key, {}).get("label") or key)
         rotation = s.get("rotation") or {}
         lines.append("Режим: " + {"AUTO": "Автоматический", "MANUAL": "Ручной", "OFF": "Всё выключено"}.get(mode, "Неизвестен"))
         lines.append("Аварийное автопереключение: " + {"AUTO": "Включено", "MANUAL": "Отключено", "OFF": "Отключено"}.get(mode, "Неизвестно"))
-        lines.append("Активный сервер: " + (str(active).upper() if active else "Нет"))
+        lines.append("Активный сервер: " + (server_name(active) if active else "Нет"))
         if s.get("routing_error") or s.get("control_error"):
             lines.append("⚠️ Ошибка маршрутизации или управления")
         enabled = rotation.get("enabled") is True
@@ -54,14 +57,13 @@ def status():
         else:
             lines.append("Плановое переключение: не выполняется")
         lines.append(f"Проверка связи: {s.get('interval', '—')} сек. | Восстановление: {s.get('recovery_time', '—')} сек.")
-        servers = s.get("servers", {})
         lines.extend(["", f"🌐 VPN-серверы ({len(servers)})"])
         for name, server in servers.items():
             state = server.get("status")
             label = {"ONLINE": "🟢 Доступен", "OFFLINE": "🔴 Недоступен"}.get(state, "🟡 " + str(state or "Неизвестно"))
             role = " • АКТИВНЫЙ" if name == active else ""
             auto = "авто: да" if server.get("auto") is True else "авто: нет" if server.get("auto") is False else "авто: неизвестно"
-            lines.append(f"{label} — {str(name).upper()}{role} | {auto} | P{server.get('priority', '—')}")
+            lines.append(f"{label} — {server_name(name)}{role} | {auto} | P{server.get('priority', '—')}")
         lines.append("Данные: " + datetime.fromisoformat(s["checked_at"]).strftime("%H:%M:%S %z"))
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
         lines.extend(["⚠️ Актуальные данные VPN недоступны", "Режим, активный сервер и список серверов не подтверждены"])
