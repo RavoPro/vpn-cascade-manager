@@ -464,6 +464,44 @@ def vcm_backup_restore():
         return jsonify(status="ERROR", message="Не удалось выполнить восстановление"), 500
 
 
+def load_registry_cid():
+    target = Path("/var/lib/vpn-panel/registry.json")
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        cid = data.get("cid", "") if isinstance(data, dict) else ""
+        return cid if isinstance(cid, str) and re.fullmatch(r"VCM-[A-Za-z0-9][A-Za-z0-9-]{1,58}", cid) else ""
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
+@app.post("/settings/registry")
+def save_registry_settings():
+    token = request.form.get("csrf_token", "")
+    if not secrets.compare_digest(token.encode(), CSRF_TOKEN.encode()):
+        abort(403)
+    cid = request.form.get("cid", "").strip()
+    if not re.fullmatch(r"VCM-[A-Za-z0-9][A-Za-z0-9-]{1,58}", cid):
+        return "Некорректный CID. Ожидается формат VCM-...", 400
+    target = Path("/var/lib/vpn-panel/registry.json")
+    fd, filename = tempfile.mkstemp(prefix=".registry-", dir=str(target.parent))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump({"cid": cid}, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(filename, target)
+        directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(filename):
+            os.unlink(filename)
+    return redirect(url_for("failover_settings_page"), code=303)
+
+
 @app.get("/settings/failover")
 def failover_settings_page():
 
@@ -1026,41 +1064,37 @@ id="failover-defaults" disabled>
 
 <section class="settings-card" aria-labelledby="telegram-title">
 <h2 id="telegram-title">Интеграция с Telegram</h2>
-<p class="description">Удалённый мониторинг VPN через единый Telegram-бот.</p>
+<p class="description">Регистрация ADM в общем реестре VCM и управление доступом через Telegram.</p>
 <div class="setting-row">
-<div><div class="setting-title">Сервер</div>
-<div class="setting-hint">Общее название панели и Telegram</div></div>
-<div style="text-align:right;overflow-wrap:anywhere">
-<strong>{{ main_server_name }}</strong>
-<a href="{{ url_for('servers_page') }}" title="Изменить название в разделе Серверы" aria-label="Изменить название сервера" style="color:#93c5fd;text-decoration:none;margin-left:8px">✎</a>
-</div></div>
-<div class="setting-row">
-<div class="setting-title">Идентификатор сервера (CID)</div>
-<span class="unit" style="text-align:right">Не назначен</span>
+<div><div class="setting-title">Сервер</div><div class="setting-hint">Название используется в панели и реестре</div></div>
+<div style="text-align:right;overflow-wrap:anywhere"><strong>{{ main_server_name }}</strong>
+<a href="{{ url_for('servers_page') }}" title="Изменить название в разделе Серверы" aria-label="Изменить название сервера" style="color:#93c5fd;text-decoration:none;margin-left:8px">✎</a></div>
 </div>
 <div class="setting-row">
-<div class="setting-title">Статус интеграции</div>
-<strong class="yellow" style="text-align:right">Настройка недоступна</strong>
+<div><div class="setting-title">Идентификатор сервера (CID)</div><div class="setting-hint">Уникальный идентификатор этой установки в VCM Registry</div></div>
+<strong style="text-align:right;overflow-wrap:anywhere">{{ registry_cid or 'Не назначен' }}</strong>
 </div>
-<div class="actions" style="justify-content:flex-start">
-<button type="button" class="save" disabled>＋ Добавить пользователя</button>
-<a href="https://t.me/VCM_by_Ravo_bot" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#1d4ed8;border:1px solid #60a5fa;border-radius:8px;padding:13px 20px;color:white;font-weight:bold;text-decoration:none">Открыть бота ↗</a>
+<div class="setting-row">
+<div><div class="setting-title">Локальная конфигурация</div><div class="setting-hint">CID хранится отдельно от кода приложения</div></div>
+<strong class="{{ 'green' if registry_cid else 'yellow' }}" style="text-align:right">{{ 'Настроена' if registry_cid else 'Требуется указать CID' }}</strong>
 </div>
-<div style="border-top:1px solid #334155;margin-top:26px;padding-top:22px">
-<h3 style="margin:0 0 14px">Пользователи</h3>
-<div style="overflow-x:auto">
-<table style="width:100%;border-collapse:collapse;text-align:left;min-width:650px">
-<thead style="color:#94a9c5"><tr>
-<th scope="col" style="padding:12px">№</th>
-<th scope="col" style="padding:12px">Имя пользователя</th>
-<th scope="col" style="padding:12px">Telegram ID</th>
-<th scope="col" style="padding:12px">Код подключения</th>
-<th scope="col" style="padding:12px">Статус</th>
-<th scope="col" style="padding:12px">Действия</th>
-</tr></thead>
-<tbody><tr><td colspan="6" style="padding:20px 12px;border-top:1px solid #334155;color:#94a9c5">Список пользователей пока недоступен.</td></tr></tbody>
-</table></div>
-<p class="note">Предварительный интерфейс. Регистрация пользователей, одноразовые коды на 10 минут и отзыв доступа будут доступны после подключения защищённого сервиса регистрации. Действующий бот не изменён.</p>
+<form method="post" action="/settings/registry" style="margin-top:22px">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label for="registry-cid" class="setting-title">CID сервера</label>
+<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
+<input id="registry-cid" name="cid" type="text" value="{{ registry_cid }}" placeholder="Например, VCM-ADM07" maxlength="64" pattern="VCM-[A-Za-z0-9][A-Za-z0-9-]{1,58}" required
+style="flex:1;min-width:220px;padding:13px;background:#0b1120;color:#e2e8f0;border:1px solid #40516a;border-radius:8px">
+<button type="submit" class="save">Сохранить CID</button>
+</div>
+<p class="note">Указывайте CID, уже зарегистрированный для этого сервера в Yandex Cloud YDB. Сохранение здесь не создаёт новую запись в реестре.</p>
+</form>
+<div class="setting-row">
+<div><div class="setting-title">Telegram-бот</div><div class="setting-hint">Единая точка доступа к мониторингу и реестру</div></div>
+<a href="https://t.me/VCM_by_Ravo_bot" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#1d4ed8;border:1px solid #60a5fa;border-radius:8px;padding:11px 16px;color:white;font-weight:bold;text-decoration:none">Открыть бота ↗</a>
+</div>
+<div style="border-top:1px solid #334155;margin-top:22px;padding-top:20px">
+<h3 style="margin:0 0 8px">Пользователи и приглашения</h3>
+<p class="note" style="margin-top:0">Следующий этап: загрузка списка пользователей из Registry, создание одноразовых приглашений и отзыв доступа. До подключения этих операций панель не показывает фиктивные данные и не выполняет запросы на изменение доступа.</p>
 </div>
 </section>
 
@@ -1268,7 +1302,8 @@ id="failover-defaults" disabled>
 <script src="/static/vpn-sidebar.js" defer></script>
 </body>
 </html>
-""", s=s, csrf_token=CSRF_TOKEN, main_server_name=load_main_server_name())
+""", s=s, csrf_token=CSRF_TOKEN, main_server_name=load_main_server_name(),
+         registry_cid=load_registry_cid())
 
 
 
