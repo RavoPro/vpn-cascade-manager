@@ -1062,40 +1062,95 @@ id="failover-defaults" disabled>
 
 </div>
 
-<section class="settings-card" aria-labelledby="telegram-title">
-<h2 id="telegram-title">Интеграция с Telegram</h2>
-<p class="description">Регистрация ADM в общем реестре VCM и управление доступом через Telegram.</p>
-<div class="setting-row">
-<div><div class="setting-title">Сервер</div><div class="setting-hint">Название используется в панели и реестре</div></div>
-<div style="text-align:right;overflow-wrap:anywhere"><strong>{{ main_server_name }}</strong>
-<a href="{{ url_for('servers_page') }}" title="Изменить название в разделе Серверы" aria-label="Изменить название сервера" style="color:#93c5fd;text-decoration:none;margin-left:8px">✎</a></div>
+<section class="settings-card tg-panel" aria-labelledby="telegram-title">
+<style>
+.tg-panel{padding:24px 28px}
+.tg-head{display:flex;align-items:center;gap:18px;padding-bottom:18px;border-bottom:1px solid #33465f}
+.tg-logo{width:50px;height:50px;flex:0 0 50px;display:grid;place-items:center;border-radius:12px;background:#079bdc;color:#fff;font-size:27px;font-weight:bold}
+.tg-headline{border-left:2px solid #4ade80;padding-left:20px;min-width:0}
+.tg-headline h2{margin:0 0 5px;font-size:22px}
+.tg-headline p{margin:0;color:#a9c2df;font-size:14px}
+.tg-state{margin-left:auto;display:inline-flex;align-items:center;gap:9px;padding:8px 15px;border:1px solid #d6a72b;border-radius:24px;color:#facc15;white-space:nowrap;font-weight:bold;font-size:13px;background:#292615}
+.tg-overview{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1.2fr) minmax(160px,.9fr);gap:22px;align-items:center;padding:18px 2px;border-bottom:1px solid #33465f}
+.tg-field label{display:block;color:#dbeafe;font-size:13px;font-weight:bold;margin-bottom:7px}
+.tg-value{min-height:38px;display:flex;align-items:center;gap:10px;padding:6px 12px;border:1px solid #526985;border-radius:9px;background:#0b172a;color:#f8fafc;font-size:15px;overflow-wrap:anywhere}
+.tg-value strong{font-weight:600;flex:1;min-width:0}
+.tg-edit{color:#cbd5e1;text-decoration:none;font-size:18px;line-height:1}
+.tg-cid-form{display:flex;gap:7px}
+.tg-cid-form input{width:100%;min-width:0;height:38px;padding:6px 11px;background:#0b172a;color:#f8fafc;border:1px solid #526985;border-radius:9px;font-size:14px}
+.tg-cid-form button{width:38px;flex:0 0 38px;border:1px solid #526985;border-radius:9px;background:#172b43;color:#dbeafe;font-size:18px;cursor:pointer}
+.tg-users-total{display:flex;align-items:center;justify-content:center;gap:13px;min-height:48px;border-left:1px solid #526985;color:#4ade80;font-size:15px}
+.tg-users-total span{color:#f8fafc}
+.tg-users-total strong{font-size:20px;color:#4ade80}
+.tg-users-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 0 10px}
+.tg-users-title{display:flex;align-items:center;gap:12px;margin-right:auto;font-size:19px;font-weight:bold}
+.tg-users-title .people{color:#4ade80;font-size:25px}
+.tg-action{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:40px;padding:9px 16px;border-radius:9px;font-size:14px;font-weight:bold;text-decoration:none;white-space:nowrap}
+.tg-add{background:#08753d;border:1px solid #22c55e;color:#fff;opacity:.65;cursor:not-allowed}
+.tg-open{background:#087bc5;border:1px solid #38bdf8;color:#fff}
+.tg-table-wrap{width:100%;overflow-x:auto}
+.tg-table{width:100%;min-width:700px;border-collapse:collapse;text-align:left}
+.tg-table thead{color:#cbd5e1;font-size:12px}
+.tg-table th{padding:12px 9px;border-bottom:1px solid #526985;font-weight:600;white-space:nowrap}
+.tg-table td{padding:14px 9px;border-bottom:1px solid #33465f;color:#e2e8f0}
+.tg-empty{text-align:center!important;color:#9fb4ce!important;padding:26px 12px!important}
+.tg-footnote{display:flex;gap:10px;align-items:flex-start;margin:13px 2px 0;color:#a9c2df;font-size:12px;line-height:1.55}
+.tg-footnote .info{font-size:17px;color:#cbd5e1}
+@media(max-width:760px){
+ .tg-panel{padding:18px 15px}
+ .tg-head{gap:12px;flex-wrap:wrap}
+ .tg-headline{padding-left:12px}
+ .tg-headline h2{font-size:19px}
+ .tg-state{margin-left:62px}
+ .tg-overview{grid-template-columns:1fr;gap:13px}
+ .tg-users-total{justify-content:flex-start;border-left:0;border-top:1px solid #526985;padding-top:13px}
+ .tg-users-toolbar{align-items:stretch}
+ .tg-users-title{width:100%}
+ .tg-action{flex:1}
+}
+</style>
+<div class="tg-head">
+ <div class="tg-logo" aria-hidden="true">➤</div>
+ <div class="tg-headline">
+  <h2 id="telegram-title">Интеграция с Telegram</h2>
+  <p>Подключение сервера к Telegram-боту для удалённого мониторинга</p>
+ </div>
+ <div class="tg-state"><span aria-hidden="true">●</span> Требуется Registry</div>
 </div>
-<div class="setting-row">
-<div><div class="setting-title">Идентификатор сервера (CID)</div><div class="setting-hint">Уникальный идентификатор этой установки в VCM Registry</div></div>
-<strong style="text-align:right;overflow-wrap:anywhere">{{ registry_cid or 'Не назначен' }}</strong>
+<div class="tg-overview">
+ <div class="tg-field">
+  <label>Сервер</label>
+  <div class="tg-value"><strong>{{ main_server_name }}</strong>
+   <a class="tg-edit" href="{{ url_for('servers_page') }}" title="Изменить название сервера" aria-label="Изменить название сервера">✎</a>
+  </div>
+ </div>
+ <div class="tg-field">
+  <label for="registry-cid">Уникальный идентификатор (CID)</label>
+  <form class="tg-cid-form" method="post" action="/settings/registry">
+   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+   <input id="registry-cid" name="cid" type="text" value="{{ registry_cid }}" placeholder="Например, VCM-8F42-A910" maxlength="64" pattern="VCM-[A-Za-z0-9][A-Za-z0-9-]{1,58}" required>
+   <button type="submit" title="Сохранить CID" aria-label="Сохранить CID">✓</button>
+  </form>
+ </div>
+ <div class="tg-users-total">
+  <span aria-hidden="true" style="font-size:27px">♟</span>
+  <span>Пользователи:</span><strong>—</strong>
+ </div>
 </div>
-<div class="setting-row">
-<div><div class="setting-title">Локальная конфигурация</div><div class="setting-hint">CID хранится отдельно от кода приложения</div></div>
-<strong class="{{ 'green' if registry_cid else 'yellow' }}" style="text-align:right">{{ 'Настроена' if registry_cid else 'Требуется указать CID' }}</strong>
+<div class="tg-users-toolbar">
+ <div class="tg-users-title"><span class="people" aria-hidden="true">♟</span> Пользователи</div>
+ <button type="button" class="tg-action tg-add" disabled title="Создание приглашений будет включено после подключения Registry">＋ Добавить пользователя</button>
+ <a class="tg-action tg-open" href="https://t.me/VCM_by_Ravo_bot" target="_blank" rel="noopener noreferrer">➤ Открыть бота</a>
 </div>
-<form method="post" action="/settings/registry" style="margin-top:22px">
-<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-<label for="registry-cid" class="setting-title">CID сервера</label>
-<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
-<input id="registry-cid" name="cid" type="text" value="{{ registry_cid }}" placeholder="Например, VCM-ADM07" maxlength="64" pattern="VCM-[A-Za-z0-9][A-Za-z0-9-]{1,58}" required
-style="flex:1;min-width:220px;padding:13px;background:#0b1120;color:#e2e8f0;border:1px solid #40516a;border-radius:8px">
-<button type="submit" class="save">Сохранить CID</button>
+<div class="tg-table-wrap">
+ <table class="tg-table">
+  <thead><tr>
+   <th scope="col">№</th><th scope="col">Имя пользователя</th><th scope="col">Telegram ID</th><th scope="col">Код подключения</th><th scope="col">Статус</th><th scope="col">Действия</th>
+  </tr></thead>
+  <tbody><tr><td class="tg-empty" colspan="6">Список пользователей появится после подключения защищённого сервиса Registry.</td></tr></tbody>
+ </table>
 </div>
-<p class="note">Указывайте CID, уже зарегистрированный для этого сервера в Yandex Cloud YDB. Сохранение здесь не создаёт новую запись в реестре.</p>
-</form>
-<div class="setting-row">
-<div><div class="setting-title">Telegram-бот</div><div class="setting-hint">Единая точка доступа к мониторингу и реестру</div></div>
-<a href="https://t.me/VCM_by_Ravo_bot" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#1d4ed8;border:1px solid #60a5fa;border-radius:8px;padding:11px 16px;color:white;font-weight:bold;text-decoration:none">Открыть бота ↗</a>
-</div>
-<div style="border-top:1px solid #334155;margin-top:22px;padding-top:20px">
-<h3 style="margin:0 0 8px">Пользователи и приглашения</h3>
-<p class="note" style="margin-top:0">Следующий этап: загрузка списка пользователей из Registry, создание одноразовых приглашений и отзыв доступа. До подключения этих операций панель не показывает фиктивные данные и не выполняет запросы на изменение доступа.</p>
-</div>
+<p class="tg-footnote"><span class="info" aria-hidden="true">ⓘ</span><span>После подключения Registry здесь будут отображаться пользователи, их Telegram ID и статусы доступа. При добавлении пользователя будет создаваться одноразовый код подключения со сроком действия 10 минут.</span></p>
 </section>
 
 </main>
