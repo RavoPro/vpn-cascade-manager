@@ -81,3 +81,24 @@ On ADM07, create the credential file
 `/etc/vcm-telegram/registry-bot-api-key` containing the same value as
 Yandex Lockbox `VCM_BOT_API_KEY`, with owner `root:vcm-monitor` and mode
 `0640`. Keep all credentials out of Git.
+
+
+## Deploying the Registry Function source
+
+The complete Yandex Cloud Function source matching this bot is stored as
+`telegram_bot/registry_index.py`. Copy its complete contents into the
+`index.py` editor of the existing `vcm-registry-api` function and deploy
+a new function version.
+
+Add the environment variable `VCM_TELEGRAM_ADMIN_ID` with the numeric
+administrator Telegram ID. Keep the existing Lockbox secrets
+`VCM_REGISTRATION_KEY` and `VCM_BOT_API_KEY`; do not create replacements.
+
+The updated Function keeps the existing routes and database operations.
+For `create_invitation` and `revoke_access`, it now requires both the
+existing `VCM_BOT_API_KEY` and matching `admin_telegram_id`. These actions
+no longer require a per-server `server_key`.
+
+On ADM07, provide the same `VCM_BOT_API_KEY` value to systemd as the
+credential file `/etc/vcm-telegram/registry-bot-api-key`. The service unit
+already declares this credential. Never commit actual secret values.
