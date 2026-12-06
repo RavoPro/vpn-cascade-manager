@@ -80,11 +80,53 @@ def status():
         lines.append(f"{display} — {label}")
     return "\n".join(lines)
 
+def registry_request(payload, api_key):
+    import urllib.request
+    import urllib.error
+
+    request = urllib.request.Request(
+        "https://functions.yandexcloud.net/d4eurnrueub5fcv1nqdr",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "X-API-Key": api_key,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        try:
+            detail = json.loads(error.read().decode("utf-8"))
+            message = detail.get("error", "registry_request_failed")
+        except Exception:
+            message = "registry_request_failed"
+        raise RuntimeError(f"Registry API: {message}") from None
+    except Exception:
+        raise RuntimeError("Не удалось связаться с VCM Registry API") from None
+
+    if isinstance(result, dict) and "body" in result and "statusCode" in result:
+        try:
+            result = json.loads(result["body"])
+        except Exception:
+            raise RuntimeError("Некорректный ответ Registry API") from None
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        message = result.get("error", "registry_request_failed") if isinstance(result, dict) else "registry_request_failed"
+        raise RuntimeError(str(message))
+    return result
+
+
 def main():
-    token = Path(os.environ["CREDENTIALS_DIRECTORY"], "telegram-token").read_text().strip()
+    credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
+    token = (credentials / "telegram-token").read_text().strip()
+    registry_key = (credentials / "registry-bot-api-key").read_text().strip()
     allowed = int(os.environ["VCM_TELEGRAM_ADMIN_ID"])
     if allowed <= 0 or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
         raise SystemExit("Invalid bot configuration")
+    if not registry_key:
+        raise SystemExit("Registry API credential is empty")
+
     def api(method, **data):
         class TelegramConnection(http.client.HTTPSConnection):
             def connect(self):
@@ -108,28 +150,85 @@ def main():
         if not result.get("ok"):
             raise RuntimeError("Telegram API error")
         return result["result"]
+
+    def send(chat_id, text, markup=None):
+        params = {"chat_id": chat_id, "text": text[:4000]}
+        if markup:
+            params["reply_markup"] = markup
+        api("sendMessage", **params)
+
     offset = 0
     while True:
         try:
-            updates = api("getUpdates", offset=offset, timeout=25, allowed_updates=["message", "callback_query"])
+            updates = api("getUpdates", offset=offset, timeout=25,
+                          allowed_updates=["message", "callback_query"])
             for update in updates:
                 offset = update["update_id"] + 1
                 callback = update.get("callback_query")
                 message = callback.get("message", {}) if callback else update.get("message", {})
                 sender = callback.get("from", {}) if callback else message.get("from", {})
                 chat = message.get("chat", {})
-                if sender.get("id") != allowed or chat.get("type") != "private" or chat.get("id") != allowed:
+                user_id = sender.get("id")
+                if not isinstance(user_id, int) or chat.get("type") != "private" or chat.get("id") != user_id:
                     continue
+
                 if callback:
                     api("answerCallbackQuery", callback_query_id=callback["id"])
-                    if callback.get("data") != "status":
-                        continue
-                elif message.get("text") not in ("/start", "/status"):
+                    if callback.get("data") == "status" and user_id == allowed:
+                        send(user_id, status(), {"inline_keyboard": [[{"text": "🔄 Обновить статус", "callback_data": "status"}]]})
                     continue
-                api("sendMessage", chat_id=allowed, text=status(),
-                    reply_markup={"inline_keyboard": [[{"text": "🔄 Обновить статус", "callback_data": "status"}]]})
+
+                text = (message.get("text") or "").strip()
+                if not text:
+                    continue
+                parts = text.split(maxsplit=1)
+                command = parts[0].split("@", 1)[0].lower()
+                argument = parts[1].strip() if len(parts) > 1 else ""
+
+                if command == "/start":
+                    if argument:
+                        try:
+                            result = registry_request({
+                                "action": "redeem_invitation",
+                                "code": argument.split()[0],
+                                "telegram_id": user_id,
+                            }, registry_key)
+                            send(user_id, "✅ Приглашение активировано.\n" + str(result.get("message") or "Теперь доступна команда /servers."))
+                        except RuntimeError as error:
+                            send(user_id, f"Не удалось активировать приглашение: {error}")
+                    else:
+                        send(user_id, "Добро пожаловать в VCM.\nДля привязки отправьте /start КОД_ПРИГЛАШЕНИЯ\nДля просмотра серверов: /servers")
+                    continue
+
+                if command == "/servers":
+                    try:
+                        result = registry_request({
+                            "action": "list_servers",
+                            "telegram_id": user_id,
+                        }, registry_key)
+                        servers = result.get("servers", [])
+                        if not servers:
+                            send(user_id, "У вас пока нет привязанных серверов.")
+                        else:
+                            lines = ["🌐 Ваши серверы VCM:"]
+                            for server in servers:
+                                if isinstance(server, dict):
+                                    lines.append(
+                                        f"• {server.get('name', 'Без имени')} — {server.get('cid', '—')} | VCM {server.get('version', '—')}"
+                                    )
+                            send(user_id, "\n".join(lines))
+                    except RuntimeError as error:
+                        send(user_id, f"Не удалось получить список серверов: {error}")
+                    continue
+
+                if user_id != allowed:
+                    continue
+                if command == "/status":
+                    send(user_id, status(), {"inline_keyboard": [[{"text": "🔄 Обновить статус", "callback_data": "status"}]]})
+                elif command == "/help":
+                    send(user_id, "Команды:\n/status — состояние ADM07\n/servers — доступные серверы\n/start КОД — активировать приглашение")
         except Exception:
-            # Never log exception URLs: they can contain the bot token.
+            # Never log exception URLs: they can contain the Telegram token or Registry key.
             print("Telegram polling or request failed; retrying", flush=True)
             time.sleep(5)
 
