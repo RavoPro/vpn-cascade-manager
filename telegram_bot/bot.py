@@ -366,7 +366,7 @@ def main():
 
                 if command == "/start":
                     flows.pop(user_id, None)
-                    send(chat_id, "VCM — управление серверами\n\nВыберите действие.", main_menu())
+                    render_server_list(user_id, chat_id)
                 elif command == "/servers":
                     render_server_list(user_id, chat_id)
                 elif command == "/status":
