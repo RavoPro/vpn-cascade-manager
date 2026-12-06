@@ -373,19 +373,34 @@ def update_server(session, data):
 def create_invitation(session, data):
     require_admin(data)
     name = field(data, 'display_name')
-    code = secrets.token_urlsafe(18)
     invitation_id = secrets.token_hex(16)
     with session.transaction() as tx:
         cid = get_cid(data)
-        query(tx, '''
+        code = None
+        code_hash = None
+        for _ in range(20):
+            candidate = f"{secrets.randbelow(1_000_000):06d}"
+            candidate_hash = digest(candidate)
+            existing = query(tx, """
+                DECLARE $hash AS Utf8;
+                SELECT code_hash FROM `pairing_codes`
+                WHERE code_hash = $hash AND status = "pending"u
+                  AND expires_at > CurrentUtcTimestamp();
+            """, {"$hash": utf8(candidate_hash)})[0].rows
+            if not existing:
+                code, code_hash = candidate, candidate_hash
+                break
+        if code is None:
+            raise APIError(503, "invitation_code_generation_failed")
+        query(tx, """
         DECLARE $cid AS Utf8;
         DECLARE $name AS Utf8;
         DECLARE $id AS Utf8;
         DECLARE $hash AS Utf8;
         INSERT INTO `pairing_codes` (code_hash, invitation_id, cid, display_name, created_at, expires_at, status)
-        VALUES ($hash, $id, $cid, $name, CurrentUtcTimestamp(), CurrentUtcTimestamp() + Interval("PT10M"), "pending"u);
-        ''', {'$cid': utf8(cid), '$name': utf8(name), '$id': utf8(invitation_id), '$hash': utf8(digest(code))}, commit=True)
-    return {'ok': True, 'invitation_id': invitation_id, 'code': code, 'expires_in': 600}
+        VALUES ($hash, $id, $cid, $name, CurrentUtcTimestamp(), CurrentUtcTimestamp() + Interval("PT24H"), "pending"u);
+        """, {"$cid": utf8(cid), "$name": utf8(name), "$id": utf8(invitation_id), "$hash": utf8(code_hash)}, commit=True)
+    return {"ok": True, "invitation_id": invitation_id, "code": code, "expires_in": 86400}
 
 
 def telegram_id(data):
@@ -397,7 +412,10 @@ def telegram_id(data):
 
 def redeem_invitation(session, data):
     require_secret(data, 'VCM_BOT_API_KEY')
-    code = field(data, 'code', 128)
+    code = field(data, 'code', 6)
+    if not re.fullmatch(r"[0-9]{6}", code):
+        raise APIError(400, "invalid_code_format")
+    expected_cid = get_cid(data) if data.get("cid") else None
     uid = telegram_id(data)
     username = data.get('telegram_username') or ''
     if not isinstance(username, str) or len(username) > 128:
@@ -410,6 +428,9 @@ def redeem_invitation(session, data):
         if not rows:
             raise APIError(403, 'invalid_or_expired_code')
         row = rows[0]
+        if expected_cid and not hmac.compare_digest(str(row.cid), expected_cid):
+            tx.rollback()
+            raise APIError(403, "invitation_cid_mismatch")
         params = {'$hash': utf8(digest(code)), '$uid': uid, '$username': utf8(username), '$cid': utf8(row.cid), '$id': utf8(row.invitation_id), '$name': utf8(row.display_name)}
         query(tx, '''
         DECLARE $hash AS Utf8;
@@ -432,11 +453,31 @@ def list_servers(session, data):
     require_secret(data, 'VCM_BOT_API_KEY')
     with session.transaction() as tx:
         rows = query(tx, '''DECLARE $uid AS Int64;
-        SELECT s.cid AS cid, s.name AS name, s.version AS version
+        SELECT s.cid AS cid, s.name AS name, s.version AS version,
+               s.status AS status, s.last_seen AS last_seen
         FROM `server_access` AS a INNER JOIN `servers` AS s ON a.cid = s.cid
         WHERE a.telegram_id = $uid AND a.revoked_at IS NULL;
         ''', {'$uid': telegram_id(data)}, commit=True)[0].rows
-    return {'ok': True, 'servers': [{'cid': r.cid, 'name': r.name, 'version': r.version} for r in rows]}
+    return {'ok': True, 'servers': [
+        {'cid': r.cid, 'name': r.name, 'version': r.version,
+         'status': r.status, 'last_seen': str(r.last_seen)}
+        for r in rows
+    ]}
+
+
+def revoke_own_access(session, data):
+    require_secret(data, "VCM_BOT_API_KEY")
+    uid = telegram_id(data)
+    cid = get_cid(data)
+    with session.transaction() as tx:
+        query(tx, """
+        DECLARE $cid AS Utf8;
+        DECLARE $uid AS Int64;
+        UPDATE `server_access`
+        SET revoked_at = CurrentUtcTimestamp()
+        WHERE cid = $cid AND telegram_id = $uid AND revoked_at IS NULL;
+        """, {"$cid": utf8(cid), "$uid": uid}, commit=True)
+    return {"ok": True, "cid": cid}
 
 
 def revoke_access(session, data):
@@ -522,6 +563,7 @@ def parse_request(event):
         "/invitations/redeem": ("POST", "redeem_invitation"),
         "/servers/list": ("POST", "list_servers"),
         "/access/revoke": ("POST", "revoke_access"),
+        "/access/remove": ("POST", "revoke_own_access"),
         "/health": (
             "GET", "health"
         ),
@@ -608,9 +650,9 @@ def handler(event, context):
                 )
             )
 
-        elif action in ("create_invitation", "redeem_invitation", "list_servers", "revoke_access"):
+        elif action in ("create_invitation", "redeem_invitation", "list_servers", "revoke_access", "revoke_own_access"):
             stage = action
-            operation = {"create_invitation": create_invitation, "redeem_invitation": redeem_invitation, "list_servers": list_servers, "revoke_access": revoke_access}[action]
+            operation = {"create_invitation": create_invitation, "redeem_invitation": redeem_invitation, "list_servers": list_servers, "revoke_access": revoke_access, "revoke_own_access": revoke_own_access}[action]
             result = pool.retry_operation_sync(lambda session: operation(session, data))
 
         else:
